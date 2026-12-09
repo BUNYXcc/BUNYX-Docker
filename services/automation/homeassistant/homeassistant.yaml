@@ -1,0 +1,36 @@
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:${HA_VERSION:-stable}
+    container_name: homeassistant
+    restart: unless-stopped
+    privileged: true
+
+    env_file:
+      - .env
+
+    ports:
+      - "${HA_PORT:-8123}:8123"
+
+    volumes:
+      - home-assistant:/config
+      - /etc/localtime:/etc/localtime:ro
+      - /run/dbus:/run/dbus:ro
+
+    devices:
+      - "${HA_USB:-/dev/ttyUSB0}:${HA_USB:-/dev/ttyUSB0}"
+
+    networks:
+      - homeassistant_network
+
+volumes:
+  home-assistant:
+    name: ${HA_CONFIG_VOLUME:-home-assistant}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${HA_DATA_PATH:?Set HA_DATA_PATH}/config
+
+networks:
+  homeassistant_network:
+    driver: bridge

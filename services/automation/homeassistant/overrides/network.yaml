@@ -1,0 +1,9 @@
+services:
+  homeassistant:
+    networks:
+      - homeassistant_shared
+
+networks:
+  homeassistant_shared:
+    external: true
+    name: ${HA_SHARED_NETWORK:-homeassistant}

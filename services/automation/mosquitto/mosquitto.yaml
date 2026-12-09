@@ -1,0 +1,48 @@
+services:
+  mosquitto:
+    image: eclipse-mosquitto:${MOSQUITTO_VERSION:-2}
+    container_name: mosquitto
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    ports:
+      - "${MOSQUITTO_PORT:-1883}:1883"
+
+    volumes:
+      - mosquitto-config:/mosquitto/config
+      - mosquitto-data:/mosquitto/data
+      - mosquitto-log:/mosquitto/log
+
+    networks:
+      - mosquitto_network
+
+volumes:
+  mosquitto-config:
+    name: ${MOSQUITTO_CONFIG_VOLUME:-mosquitto-config}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${MOSQUITTO_DATA_PATH:?Set MOSQUITTO_DATA_PATH}/config
+
+  mosquitto-data:
+    name: ${MOSQUITTO_DATA_VOLUME:-mosquitto-data}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${MOSQUITTO_DATA_PATH:?Set MOSQUITTO_DATA_PATH}/data
+
+  mosquitto-log:
+    name: ${MOSQUITTO_LOG_VOLUME:-mosquitto-log}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${MOSQUITTO_DATA_PATH:?Set MOSQUITTO_DATA_PATH}/log
+
+networks:
+  mosquitto_network:
+    driver: bridge

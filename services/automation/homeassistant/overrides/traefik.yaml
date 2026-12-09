@@ -1,0 +1,20 @@
+services:
+  homeassistant:
+    ports: !reset []
+
+    networks:
+      - homeassistant_proxy
+
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "${HA_PROXY_NETWORK:-homeassistant-proxy}"
+      traefik.http.routers.homeassistant.rule: "Host(`${HA_HOST:?Set HA_HOST}`)"
+      traefik.http.routers.homeassistant.entrypoints: "${HA_TRAEFIK_ENTRYPOINT:-websecure}"
+      traefik.http.routers.homeassistant.tls: "true"
+      traefik.http.routers.homeassistant.tls.certresolver: "${HA_TRAEFIK_CERTRESOLVER:-cloudflare}"
+      traefik.http.services.homeassistant.loadbalancer.server.port: "8123"
+
+networks:
+  homeassistant_proxy:
+    external: true
+    name: ${HA_PROXY_NETWORK:-homeassistant-proxy}

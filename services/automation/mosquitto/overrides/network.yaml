@@ -1,0 +1,11 @@
+services:
+  mosquitto:
+    ports: !reset []
+
+    networks:
+      - mosquitto_shared
+
+networks:
+  mosquitto_shared:
+    external: true
+    name: ${MOSQUITTO_SHARED_NETWORK:-homeassistant}
