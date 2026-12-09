@@ -1,0 +1,41 @@
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:${JELLYFIN_VERSION:-latest}
+    container_name: jellyfin
+    user: "${JELLYFIN_UID:?Set JELLYFIN_UID}:${JELLYFIN_GID:?Set JELLYFIN_GID}"
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    ports:
+      - "${JELLYFIN_PORT:-8096}:8096"
+
+    volumes:
+      - jellyfin-config:/config
+      - jellyfin-cache:/cache
+      - ${JELLYFIN_MEDIA_PATH:?Set JELLYFIN_MEDIA_PATH}:/media:ro
+
+    networks:
+      - jellyfin_network
+
+volumes:
+  jellyfin-config:
+    name: ${JELLYFIN_CONFIG_VOLUME:-jellyfin-config}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${JELLYFIN_DATA_PATH:?Set JELLYFIN_DATA_PATH}/config
+
+  jellyfin-cache:
+    name: ${JELLYFIN_CACHE_VOLUME:-jellyfin-cache}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${JELLYFIN_DATA_PATH:?Set JELLYFIN_DATA_PATH}/cache
+
+networks:
+  jellyfin_network:
+    driver: bridge
