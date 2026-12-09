@@ -1,0 +1,38 @@
+services:
+  calibre:
+    image: lscr.io/linuxserver/calibre:${CALIBRE_VERSION:-latest}
+    container_name: calibre
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      PUID: ${CALIBRE_UID:?Set CALIBRE_UID}
+      PGID: ${CALIBRE_GID:?Set CALIBRE_GID}
+
+    shm_size: ${CALIBRE_SHM_SIZE:-1gb}
+
+    ports:
+      - "${CALIBRE_PORT:-8181}:8181"
+      - "${CALIBRE_CONTENT_PORT:-8081}:8081"
+
+    volumes:
+      - calibre-config:/config
+      - ${CALIBRE_BOOKS_PATH:?Set CALIBRE_BOOKS_PATH}:/books
+
+    networks:
+      - calibre_network
+
+volumes:
+  calibre-config:
+    name: ${CALIBRE_CONFIG_VOLUME:-calibre-config}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${CALIBRE_DATA_PATH:?Set CALIBRE_DATA_PATH}/config
+
+networks:
+  calibre_network:
+    driver: bridge

@@ -1,0 +1,21 @@
+services:
+  calibre:
+    ports: !override
+      - "${CALIBRE_CONTENT_PORT:-8081}:8081"
+
+    networks:
+      - calibre_proxy
+
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "${CALIBRE_PROXY_NETWORK:-calibre-proxy}"
+      traefik.http.routers.calibre.rule: "Host(`${CALIBRE_HOST:?Set CALIBRE_HOST}`)"
+      traefik.http.routers.calibre.entrypoints: "${CALIBRE_TRAEFIK_ENTRYPOINT:-websecure}"
+      traefik.http.routers.calibre.tls: "true"
+      traefik.http.routers.calibre.tls.certresolver: "${CALIBRE_TRAEFIK_CERTRESOLVER:-cloudflare}"
+      traefik.http.services.calibre.loadbalancer.server.port: "8080"
+
+networks:
+  calibre_proxy:
+    external: true
+    name: ${CALIBRE_PROXY_NETWORK:-calibre-proxy}
