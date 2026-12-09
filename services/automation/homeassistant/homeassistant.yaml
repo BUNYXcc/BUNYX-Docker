@@ -16,8 +16,9 @@ services:
       - /etc/localtime:/etc/localtime:ro
       - /run/dbus:/run/dbus:ro
 
-    devices:
-      - "${HA_USB:-/dev/ttyUSB0}:${HA_USB:-/dev/ttyUSB0}"
+    # Optional USB coordinator passthrough
+    # devices:
+    #   - "${HA_USB:-/dev/ttyUSB0}:${HA_USB:-/dev/ttyUSB0}"
 
     networks:
       - homeassistant_network
