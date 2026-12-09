@@ -1,0 +1,74 @@
+# Alternative installation method: the official Arcane Compose builder.
+# https://getarcane.app/
+
+services:
+  arcane:
+    image: ghcr.io/getarcaneapp/manager:${ARCANE_VERSION:-v3}
+    container_name: arcane
+    restart: unless-stopped
+
+    cgroup: host
+
+    env_file:
+      - .env
+
+    ports:
+      - "${ARCANE_PORT:-3552}:3552"
+
+    volumes:
+      - arcane-data:/app/data
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${ARCANE_PROJECTS_DIRECTORY:?Set ARCANE_PROJECTS_DIRECTORY}:${ARCANE_PROJECTS_DIRECTORY:?Set ARCANE_PROJECTS_DIRECTORY}
+
+    depends_on:
+      arcane-postgres:
+        condition: service_healthy
+
+    networks:
+      - arcane_network
+
+  arcane-postgres:
+    image: postgres:${ARCANE_DB_VERSION:-17-alpine}
+    container_name: arcane-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-arcane}
+      POSTGRES_USER: ${POSTGRES_USER:-arcane}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      TZ: ${TZ:-UTC}
+
+    volumes:
+      - arcane-postgres-data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    networks:
+      - arcane_network
+
+volumes:
+  arcane-data:
+    name: ${ARCANE_DATA_VOLUME:-arcane-data}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${ARCANE_DATA_PATH:?Set ARCANE_DATA_PATH}/appdata
+
+  arcane-postgres-data:
+    name: ${ARCANE_DB_VOLUME:-arcane-postgres-data}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${ARCANE_DATA_PATH:?Set ARCANE_DATA_PATH}/database
+
+networks:
+  arcane_network:
+    driver: bridge

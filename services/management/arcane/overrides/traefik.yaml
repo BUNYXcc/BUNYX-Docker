@@ -1,0 +1,30 @@
+services:
+  arcane:
+    environment:
+      ARCANE_APP_URL: https://${ARCANE_HOST:?Set ARCANE_HOST}
+      ARCANE_TRUSTED_PROXIES: ${ARCANE_TRUSTED_PROXIES:?Set ARCANE_TRUSTED_PROXIES}
+
+    ports: !reset []
+
+    networks:
+      - arcane_proxy
+
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "${ARCANE_PROXY_NETWORK:-arcane-proxy}"
+
+      traefik.http.routers.arcane.rule: "Host(`${ARCANE_HOST:?Set ARCANE_HOST}`)"
+      traefik.http.routers.arcane.entrypoints: "${ARCANE_TRAEFIK_ENTRYPOINT:-websecure}"
+      traefik.http.routers.arcane.tls: "true"
+      traefik.http.routers.arcane.tls.certresolver: "${ARCANE_TRAEFIK_CERTRESOLVER:-cloudflare}"
+      traefik.http.routers.arcane.service: arcane
+
+      traefik.http.services.arcane.loadbalancer.server.port: "3552"
+
+      traefik.http.routers.arcane.middlewares: arcane-local-only
+      traefik.http.middlewares.arcane-local-only.ipallowlist.sourcerange: "${ARCANE_ALLOWED_IPS:?Set ARCANE_ALLOWED_IPS}"
+
+networks:
+  arcane_proxy:
+    external: true
+    name: ${ARCANE_PROXY_NETWORK:-arcane-proxy}
