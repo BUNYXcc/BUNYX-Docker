@@ -15,7 +15,6 @@ services:
 
     volumes:
       - homarr-appdata:/appdata
-      - /var/run/docker.sock:/var/run/docker.sock
 
     networks:
       - homarr_network

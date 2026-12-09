@@ -1,0 +1,29 @@
+services:
+  traefik:
+    environment:
+      TRAEFIK_PROVIDERS_DOCKER_ENDPOINT: tcp://traefik-socket-proxy:2375
+    volumes: !override
+      - traefik-letsencrypt:/letsencrypt
+      - traefik-dynamic:/etc/traefik/dynamic:ro
+    depends_on:
+      - traefik-socket-proxy
+    networks:
+      - traefik_socket
+
+  traefik-socket-proxy:
+    image: tecnativa/docker-socket-proxy:${TRAEFIK_SOCKET_PROXY_VERSION:-lts}
+    restart: unless-stopped
+    environment:
+      CONTAINERS: "1"
+      EVENTS: "1"
+      PING: "1"
+      VERSION: "1"
+      POST: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - traefik_socket
+
+networks:
+  traefik_socket:
+    internal: true

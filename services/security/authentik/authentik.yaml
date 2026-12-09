@@ -63,7 +63,6 @@ services:
     container_name: authentik-worker
     restart: unless-stopped
     command: worker
-    user: root
 
     env_file:
       - .env
@@ -78,7 +77,6 @@ services:
     shm_size: ${AUTHENTIK_SHM_SIZE:-512mb}
 
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
       - authentik-appdata:/data
       - authentik-certs:/certs
       - authentik-templates:/templates

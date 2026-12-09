@@ -20,6 +20,7 @@ services:
 
     volumes:
       - arcane-data:/app/data
+      # Docker management requires host-level trust.
       - /var/run/docker.sock:/var/run/docker.sock
       - ${ARCANE_PROJECTS_DIRECTORY:?Set ARCANE_PROJECTS_DIRECTORY}:${ARCANE_PROJECTS_DIRECTORY:?Set ARCANE_PROJECTS_DIRECTORY}
 
