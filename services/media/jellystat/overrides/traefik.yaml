@@ -1,0 +1,20 @@
+services:
+  jellystat:
+    ports: !reset []
+
+    networks:
+      - jellystat_proxy
+
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "${JELLYSTAT_PROXY_NETWORK:-jellystat-proxy}"
+      traefik.http.routers.jellystat.rule: "Host(`${JELLYSTAT_HOST:?Set JELLYSTAT_HOST}`)"
+      traefik.http.routers.jellystat.entrypoints: "${JELLYSTAT_TRAEFIK_ENTRYPOINT:-websecure}"
+      traefik.http.routers.jellystat.tls: "true"
+      traefik.http.routers.jellystat.tls.certresolver: "${JELLYSTAT_TRAEFIK_CERTRESOLVER:-cloudflare}"
+      traefik.http.services.jellystat.loadbalancer.server.port: "3000"
+
+networks:
+  jellystat_proxy:
+    external: true
+    name: ${JELLYSTAT_PROXY_NETWORK:-jellystat-proxy}

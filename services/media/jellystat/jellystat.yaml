@@ -1,0 +1,76 @@
+services:
+  jellystat:
+    image: cyfershepard/jellystat:${JELLYSTAT_VERSION:-latest}
+    container_name: jellystat
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      POSTGRES_IP: jellystat-db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${JELLYSTAT_DB_NAME:-jfstat}
+      POSTGRES_USER: ${JELLYSTAT_DB_USER:-jellystat}
+      POSTGRES_PASSWORD: ${JELLYSTAT_DB_PASSWORD:?Set JELLYSTAT_DB_PASSWORD}
+      JWT_SECRET: ${JELLYSTAT_JWT_SECRET:?Set JELLYSTAT_JWT_SECRET}
+
+    ports:
+      - "${JELLYSTAT_PORT:-3000}:3000"
+
+    volumes:
+      - jellystat-backup-data:/app/backend/backup-data
+
+    depends_on:
+      jellystat-db:
+        condition: service_healthy
+
+    networks:
+      - jellystat_network
+
+  jellystat-db:
+    image: postgres:${JELLYSTAT_DB_VERSION:-18}
+    container_name: jellystat-db
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${JELLYSTAT_DB_NAME:-jfstat}
+      POSTGRES_USER: ${JELLYSTAT_DB_USER:-jellystat}
+      POSTGRES_PASSWORD: ${JELLYSTAT_DB_PASSWORD:?Set JELLYSTAT_DB_PASSWORD}
+      TZ: ${TZ:-UTC}
+
+    volumes:
+      - jellystat-db-data:/var/lib/postgresql
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+    networks:
+      - jellystat_network
+
+volumes:
+  jellystat-backup-data:
+    name: ${JELLYSTAT_BACKUP_VOLUME:-jellystat-backup-data}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${JELLYSTAT_DATA_PATH:?Set JELLYSTAT_DATA_PATH}/backup-data
+
+  jellystat-db-data:
+    name: ${JELLYSTAT_DB_VOLUME:-jellystat-db-data}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${JELLYSTAT_DATA_PATH:?Set JELLYSTAT_DATA_PATH}/database
+
+networks:
+  jellystat_network:
+    driver: bridge
