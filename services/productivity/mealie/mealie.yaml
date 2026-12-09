@@ -1,0 +1,30 @@
+services:
+  mealie:
+    image: ghcr.io/mealie-recipes/mealie:${MEALIE_VERSION:-latest}
+    container_name: mealie
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    ports:
+      - "${MEALIE_PORT:-9000}:9000"
+
+    volumes:
+      - mealie-appdata:/app/data
+
+    networks:
+      - mealie_network
+
+volumes:
+  mealie-appdata:
+    name: ${MEALIE_APPDATA_VOLUME:-mealie-appdata}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${MEALIE_DATA_PATH:?Set MEALIE_DATA_PATH}/appdata
+
+networks:
+  mealie_network:
+    driver: bridge
