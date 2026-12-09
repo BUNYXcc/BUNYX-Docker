@@ -13,5 +13,6 @@ http:
   services:
     firefox:
       loadBalancer:
+        serversTransport: firefox-backend
         servers:
-          - url: "http://192.168.100.10:5800"
+          - url: "https://192.168.100.10:5800"

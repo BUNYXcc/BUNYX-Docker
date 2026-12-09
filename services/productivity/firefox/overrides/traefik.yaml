@@ -13,6 +13,8 @@ services:
       traefik.http.routers.firefox.tls: "true"
       traefik.http.routers.firefox.tls.certresolver: "${FIREFOX_TRAEFIK_CERTRESOLVER:-cloudflare}"
       traefik.http.services.firefox.loadbalancer.server.port: "5800"
+      traefik.http.services.firefox.loadbalancer.server.scheme: https
+      traefik.http.services.firefox.loadbalancer.serverstransport: "${FIREFOX_TRAEFIK_TRANSPORT:-firefox-backend@file}"
 
 networks:
   firefox_proxy:

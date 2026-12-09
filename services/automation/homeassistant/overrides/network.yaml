@@ -1,6 +1,6 @@
 services:
   homeassistant:
-    networks:
+    networks: !override
       - homeassistant_shared
 
 networks:

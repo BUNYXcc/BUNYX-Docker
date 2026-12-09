@@ -1,0 +1,8 @@
+# Copy into Traefik's dynamic directory. Mount the issuing CA there as well.
+# The Firefox server certificate must include this DNS name in its SAN.
+http:
+  serversTransports:
+    firefox-backend:
+      serverName: firefox-backend.example.com
+      rootCAs:
+        - /etc/traefik/dynamic/firefox-backend-ca.crt

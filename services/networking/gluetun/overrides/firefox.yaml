@@ -1,4 +1,4 @@
 services:
   gluetun:
     ports:
-      - "${GLUETUN_FIREFOX_PORT:-5800}:5800"
+      - "${GLUETUN_FIREFOX_BIND_IP:-127.0.0.1}:${GLUETUN_FIREFOX_HOST_PORT:-${GLUETUN_FIREFOX_PORT:-5800}}:5800"

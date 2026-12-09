@@ -8,7 +8,7 @@ services:
       - .env
 
     ports:
-      - "${MEALIE_PORT:-9000}:9000"
+      - "${MEALIE_PORT:-9925}:9000"
 
     volumes:
       - mealie-appdata:/app/data

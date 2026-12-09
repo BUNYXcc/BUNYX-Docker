@@ -8,7 +8,8 @@
 
 # Persistent application data and local media
 **/data/
-**/media/
+/media/
+/services/*/*/media/
 
 # Local credentials and private keys
 *.key

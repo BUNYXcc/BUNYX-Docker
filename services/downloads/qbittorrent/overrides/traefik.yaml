@@ -14,7 +14,7 @@ services:
       traefik.http.routers.qbittorrent.entrypoints: "${QBITTORRENT_TRAEFIK_ENTRYPOINT:-websecure}"
       traefik.http.routers.qbittorrent.tls: "true"
       traefik.http.routers.qbittorrent.tls.certresolver: "${QBITTORRENT_TRAEFIK_CERTRESOLVER:-cloudflare}"
-      traefik.http.services.qbittorrent.loadbalancer.server.port: "${QBITTORRENT_WEBUI_PORT:-8080}"
+      traefik.http.services.qbittorrent.loadbalancer.server.port: "8080"
 
 networks:
   qbittorrent_proxy:

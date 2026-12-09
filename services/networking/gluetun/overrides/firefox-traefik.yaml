@@ -12,6 +12,8 @@ services:
       traefik.http.routers.firefox.tls.certresolver: "${GLUETUN_TRAEFIK_CERTRESOLVER:-cloudflare}"
       traefik.http.routers.firefox.service: firefox
       traefik.http.services.firefox.loadbalancer.server.port: "5800"
+      traefik.http.services.firefox.loadbalancer.server.scheme: https
+      traefik.http.services.firefox.loadbalancer.serverstransport: "${GLUETUN_FIREFOX_TRAEFIK_TRANSPORT:-firefox-backend@file}"
 
 networks:
   gluetun_proxy:

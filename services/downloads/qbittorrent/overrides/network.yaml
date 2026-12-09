@@ -1,9 +1,0 @@
-services:
-  qbittorrent:
-    networks: !override
-      - qbittorrent_shared
-
-networks:
-  qbittorrent_shared:
-    external: true
-    name: ${QBITTORRENT_SHARED_NETWORK:-media}
