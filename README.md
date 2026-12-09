@@ -132,14 +132,81 @@ include:
 
 Check for duplicate host ports, then run `docker compose config --quiet` and `docker compose config --services` from the master directory. Start the combined project there with `docker compose up -d`. Include each app once. If an app already runs on its own, plan its move into the master project so two deployments never use the same data. See the [demo Compose file](compose.yaml) and the [modular Compose guide](https://bunyx.cc/guides/docker/compose/master-compose/).
 
-## Networking
+## Networking and override combinations
 
-- **On its own.** Each base app uses its own bridge network. Host ports are published where the app needs them.
-- **Behind Traefik.** Single-container apps with a Traefik override replace their default network with the external proxy network. Apps with private dependencies keep their app network and add the proxy network to the web service. Databases stay off the proxy network. Traefik joins each external network it serves. Check which host ports stay open. For example, Technitium still needs its DNS ports.
-- **Between apps.** Use a shared network when it makes sense for the setup. The Arr apps can share `arr-proxy` when their overrides point there. Apps that can reach each other over HTTP or HTTPS can use those endpoints without joining the same Docker network.
-- **Through a VPN or VLAN.** qBittorrent and Firefox can share Gluetun’s network namespace. Gluetun handles the VPN connection and app port publishing in that setup. For an isolated VLAN, Traefik’s file provider can send traffic to a reachable VLAN address using the supplied routing examples.
+Start with the application’s base YAML. Select the override files below for the intended mode. With a master Compose file, put the base and selected overrides together under the same include entry.
 
-These choices keep the default setup straightforward and make it clear which services can reach one another as you add more.
+- Standalone apps use dedicated bridge networks. Single-container proxy deployments normally replace that bridge. Apps with private dependencies retain their private bridge, and only the proxied service joins the external proxy network.
+- Traefik must join each Docker network named by the app’s `traefik.docker.network` label. Adapt [Traefik’s network override](services/networking/traefik/overrides/network.yaml) to the existing external networks you serve. Combine it with `socket-proxy.yaml` in either order if you use the restricted socket proxy.
+- Prowlarr, Sonarr, Radarr, Lidarr, Bazarr and Seerr use `arr-proxy` with their Traefik overrides. FlareSolverr uses its `network.yaml` on `arr-proxy`, with its host port removed. These apps keep normal Internet access.
+
+| Application or integration | Select these overrides |
+| --- | --- |
+| Home Assistant standalone | Base only. Uses `homeassistant_network`. |
+| Home Assistant with Traefik | `traefik.yaml` only. Uses `homeassistant-proxy`. |
+| Home Assistant with MQTT | `network.yaml` only. Uses the external `homeassistant` network. |
+| Home Assistant with Traefik and MQTT | `traefik-mqtt.yaml` only. Uses `homeassistant-proxy` and `homeassistant`. |
+| Mosquitto on the MQTT network | `network.yaml` removes host publication. Home Assistant reaches `mosquitto:1883`. Both apps must use the same actual external network name. |
+| Homarr or authentik with Docker integration | `docker.yaml` with the base, or with `traefik.yaml` in either order. |
+| Firefox or qBittorrent with its own Traefik route | The app’s `traefik.yaml` only, without the VPN override. |
+| Firefox or qBittorrent through Gluetun | The app’s `gluetun.yaml` only. Select the gateway mode in Gluetun’s own project. |
+
+For either proxied Home Assistant mode, enable `http.use_x_forwarded_for` in Home Assistant’s `configuration.yaml` and add the immediate Traefik proxy to `http.trusted_proxies`. Use Traefik’s stable address on the dedicated proxy network, or the narrowly scoped subnet of that network if addresses are assigned dynamically. Restart Home Assistant after editing its configuration. [Home Assistant HTTP configuration](https://www.home-assistant.io/integrations/http/#reverse-proxies)
+
+### Firefox remote access
+
+Firefox requires a web username and password in every mode. Set `WEB_AUTHENTICATION_USERNAME` and `WEB_AUTHENTICATION_PASSWORD` in its local `.env`. Firefox serves HTTPS on container port `5800`, with direct VNC disabled. Standalone access defaults to `https://127.0.0.1:5800`. Change `FIREFOX_BIND_IP` and `FIREFOX_HOST_PORT` only to match the intended host exposure. Use a certificate trusted by the client and matched to the address clients use.
+
+The standalone Traefik override removes the published host port. It forwards over HTTPS to Firefox’s internal port with `firefox-backend@file` by default. The Gluetun Docker-label route and VLAN file-provider example use the same verified transport. Install the certificate chain at `/config/certs/web-fullchain.pem` and the separate private key at `/config/certs/web-privkey.pem`. On the host, those files belong under `FIREFOX_DATA_PATH/config/certs/`. Give the configured Firefox user access to both and restrict access to the key. A certificate from your local CA can cover both the backend DNS name and the direct-access name or IP. For direct loopback access, include `127.0.0.1` as an IP SAN and trust that CA on the browser machine.
+
+For proxied access, copy the [transport example](services/networking/traefik/config/firefox-backend.yaml.example) to `TRAEFIK_DATA_PATH/dynamic/firefox-backend.yaml`. Put only the public issuing CA certificate at `TRAEFIK_DATA_PATH/dynamic/firefox-backend-ca.crt` and match `serverName` to the Firefox certificate’s DNS SAN. Traefik uses that name for backend verification even when it connects to a container or VLAN IP. Use one transport per distinct backend identity. The browser-facing Traefik certificate must cover the public route hostname. [Firefox authentication and certificate documentation](https://github.com/jlesage/docker-firefox#web-authentication)
+
+### VPN gateway modes
+
+For VLAN-capable networks, the recommended deployment uses Gluetun’s `macvlan.yaml` on an existing external macvlan network with a reserved static IP. Gluetun stays off `arr-proxy` and Docker proxy networks. Firefox and qBittorrent share Gluetun’s actual network namespace. Traefik routes directly to Gluetun’s reachable VLAN address using the [file-provider templates](services/networking/gluetun/config/traefik/). The qBittorrent example targets HTTP port `8080`. Firefox targets HTTPS port `5800` and uses its verified backend transport.
+
+A router with `tls: {}` enables TLS. Supply a matching certificate or applicable TLS configuration. To independently request one, configure an ACME certificate resolver for the router. An Arr client can reach qBittorrent using the permitted VLAN endpoint or reverse-proxied URL.
+
+For a bridge deployment, keep Gluetun’s base bridge, then select one of these ingress modes.
+
+| Gluetun ingress mode | Select in the Gluetun project |
+| --- | --- |
+| VPN only | No ingress override. |
+| Direct bridge publication | `qbittorrent.yaml`, `firefox.yaml`, or both in either order. Firefox is loopback-only by default. |
+| Docker-label proxy on a bridge | `qbittorrent-traefik.yaml`, `firefox-traefik.yaml`, or both in either order. Traefik must join the selected Gluetun proxy network. |
+| Isolated VLAN | `macvlan.yaml` only, with the file-provider routes if needed. |
+
+Use one gateway mode. Keep the applications’ standalone Traefik overrides out of VPN deployments. Gluetun owns ingress and the clients publish no independent ports or networks. The qBittorrent torrent listener is never published through the Docker host in VPN mode.
+
+Keep Gluetun’s firewall enabled. Set `FIREWALL_INPUT_PORTS` to the internal WebUI ports you need on its default interface, such as `8080,5800` for both. Use the VLAN gateway or upstream firewall to restrict source clients to Traefik and explicitly permitted API or management devices. Set `FIREWALL_OUTBOUND_SUBNETS` only for necessary local destinations and avoid overlap with the VPN tunnel range. `FIREWALL_VPN_INPUT_PORTS` applies to incoming traffic from the VPN side. [Gluetun firewall variables](https://github.com/qdm12/gluetun-wiki/blob/main/setup/options/firewall.md)
+
+Start Gluetun first and verify that it is healthy before starting its clients. This also applies to a combined project. Namespace references use the actual container name and Compose does not manage an implicit startup dependency for `container:` references. Recreate Firefox and qBittorrent after recreating Gluetun so they join the replacement namespace. Compose validation does not exercise VPN routing, firewall enforcement, or leak protection.
+
+### Published host ports and upgrades
+
+| Application | Host port | Container port | Host setting |
+| --- | ---: | ---: | --- |
+| Firefox | 5800 on loopback | 5800 | `FIREFOX_HOST_PORT` |
+| qBittorrent | 8080 | 8080 | `QBITTORRENT_HOST_PORT` |
+| RomM | 8085 | 8080 | `ROMM_PORT` |
+| Vaultwarden | 8086 | 80 | `VAULTWARDEN_PORT` |
+| Mealie | 9925 | 9000 | `MEALIE_PORT` |
+| authentik HTTP | 9000 | 9000 | `COMPOSE_PORT_HTTP` |
+
+Existing explicit host port values are retained. Keep Mealie’s `BASE_URL` and Vaultwarden’s `DOMAIN` aligned with the actual browser-facing URL. Migrate `FIREFOX_PORT` and the old Gluetun publication variables to the host-port settings in the new templates. The old variables remain fallbacks. Firefox users must add authentication credentials and update HTTP URLs to HTTPS. Users with older pinned Firefox tags should confirm that the image supports upstream web authentication before enabling access.
+
+qBittorrent’s internal listener stays at `8080` in every supported mode. An old standalone `QBITTORRENT_WEBUI_PORT` setting serves as a host mapping fallback. Upstream qBittorrent can reject a direct browser Host header whose explicit port differs from its listener. Use direct port `8080` for WebUI access or put it behind the documented HTTPS route. Keep upstream request validation enabled. Verify direct API clients that use a custom mapped port before relying on it. [LinuxServer qBittorrent port guidance](https://github.com/linuxserver/docker-qbittorrent#webui_port-variable)
+
+The former qBittorrent and Gluetun shared-network overrides have been removed. Move consumers to the permitted VLAN endpoint or reverse-proxied URL before switching. Keep existing storage directories, volumes, database versions, and keys.
+
+### Docker socket access
+
+- **Arcane** requires host-level trust because it manages Docker. Its base keeps the socket and its existing PostgreSQL setup.
+- **Homarr** runs as a dashboard with its standard app data. Add `overrides/docker.yaml` to use Docker integration.
+- **authentik** runs its worker as the image’s default user in the base. Add `overrides/docker.yaml` for automatic local Docker outpost creation and updates. The override restores root worker execution and socket access. For manual outposts, deploy and update those containers separately. The identity provider and embedded outpost can use the base. On upgrades, verify that image UID 1000 can access the worker’s existing bind-backed directories before switching away from the root override. [authentik Docker integration](https://docs.goauthentik.io/add-secure-apps/outposts/integrations/docker/)
+- **Traefik** uses a local socket by default. The optional `overrides/socket-proxy.yaml` switches discovery to a proxy on a private internal network with no published port. It allows read access to container discovery, events, ping and version endpoints. Other API sections and write requests stay disabled.
+
+A socket bind mount with `:ro` does not make Docker API operations read-only. Treat direct socket access as host-level trust.
 
 ## Deployment patterns
 
@@ -164,6 +231,10 @@ Create the required host folders before starting an app. Give its container acco
 - Docker Engine and the Docker Compose plugin. Check your version with `docker compose version`.
 - Docker Compose **2.24.4 or newer** for files that use `!override`. Use that as the baseline if you plan to use repository overrides. Basic `include` support was introduced in Compose 2.20.0. [Compose merge reference](https://docs.docker.com/reference/compose-file/merge/) · [Compose include reference](https://docs.docker.com/reference/compose-file/include/)
 - App-specific host support where needed. Home Assistant’s Compose file uses privileged mode and offers optional USB passthrough. Zerobyte needs FUSE, and Gluetun needs `/dev/net/tun` and the `NET_ADMIN` capability. Check the selected files before deploying.
+
+## Validation
+
+Install Python 3 with PyYAML and run `python tests/validate.py` from the repository root. The script uses a temporary workspace and synthetic app-local dotenv files. It inspects resolved Compose models, checks supported combinations and master includes, and checks port bindings, network isolation, required inputs and the repository’s ignore rules. Push and pull request CI is configured to run the same suite against Compose 2.24.4 and 2.40.3. At release-candidate review, the suite passed on 2.40.3. Version 2.24.4 is the documented feature floor and still requires a passing CI run. These checks require the Compose CLI and do not start containers.
 
 ## Documentation
 
