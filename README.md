@@ -258,9 +258,9 @@ BUNYX, BUNYXcc, CESRB Creative, and their associated logos, artwork, and brand a
 
 ---
 
-[BUNYX](https://bunyx.cc) · [CESRB Creative](https://cesrbcreative.com)
+[Website](https://bunyx.cc/) · [Guides](https://bunyx.cc/guides/) · [All Links](https://bunyx.cc/links/)
 
-Maintained by **BUNYXcc** and operated by **CESRB Creative LLC**.
+Maintained by **BUNYXcc** · Operated by **CESRB Creative LLC**
 
 **BUNYX** · Gaming ♡ Tech ♡ Chaos  
 **CESRB//BUILT** · Create on your own terms.
