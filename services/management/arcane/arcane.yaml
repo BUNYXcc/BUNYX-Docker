@@ -12,8 +12,11 @@ services:
     env_file:
       - .env
 
+    environment:
+      ARCANE_PORT: "3552"
+
     ports:
-      - "${ARCANE_PORT:-3552}:3552"
+      - "${ARCANE_HOST_PORT:-3552}:3552"
 
     volumes:
       - arcane-data:/app/data
