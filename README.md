@@ -250,7 +250,11 @@ BUNYX-Docker is the source for the maintained Compose files. [BUNYX Guides](http
 
 If you have a fix or an idea, open a pull request and include the app, the files involved, and what you checked. Share sanitized examples and keep changes focused so they’re easy to review.
 
-This repository currently has no license file. The third-party applications and images are maintained by their respective projects and remain under their own licenses.
+Original Docker Compose configurations, environment templates, validation scripts, and other original technical contributions in this repository are available under the [MIT License](LICENSE). Third-party applications, images, and materials remain subject to their respective upstream licenses.
+
+### Branding
+
+BUNYX, BUNYXcc, CESRB Creative, and their associated logos, artwork, and brand assets are excluded from the MIT license. All rights in these brand assets are reserved by their respective owners. No trademark or branding rights are granted by the license, and use of the configurations does not imply affiliation, sponsorship, or endorsement by BUNYX or CESRB Creative LLC.
 
 ---
 
