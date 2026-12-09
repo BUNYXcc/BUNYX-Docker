@@ -4,9 +4,7 @@ A modular collection of reusable Docker Compose configurations for self-hosting,
 
 ## About
 
-BUNYX-Docker is a project under BUNYX, a creative brand founded by Cassie and operated by CESRB Creative LLC.
-
-This repository provides reusable Docker configurations featured in BUNYX tutorials and technical content.
+Hey, I’m Cassie. BUNYX is my creative brand, and BUNYX-Docker is where I share the reusable Docker configurations I use in my homelab projects and tutorials.
 
 ## Getting Started
 
