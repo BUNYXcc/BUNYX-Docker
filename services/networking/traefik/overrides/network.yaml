@@ -1,0 +1,10 @@
+services:
+  traefik:
+    networks:
+      # Add the existing networks of applications you want to reverse proxy.
+      - example_proxy
+
+networks:
+  example_proxy:
+    external: true
+    name: example-proxy

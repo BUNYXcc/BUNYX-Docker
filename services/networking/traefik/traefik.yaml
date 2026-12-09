@@ -1,0 +1,68 @@
+services:
+  traefik:
+    image: traefik:${TRAEFIK_VERSION:-v3.6}
+    container_name: traefik
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    dns:
+      - ${TRAEFIK_DNS_PRIMARY:-1.1.1.1}
+      - ${TRAEFIK_DNS_SECONDARY:-1.0.0.1}
+
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+
+      - --providers.file.directory=/etc/traefik/dynamic
+      - --providers.file.watch=true
+
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+
+      - --certificatesresolvers.cloudflare.acme.email=${ACME_EMAIL:?Set ACME_EMAIL}
+      - --certificatesresolvers.cloudflare.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.cloudflare.acme.dnschallenge=true
+      - --certificatesresolvers.cloudflare.acme.dnschallenge.provider=cloudflare
+      - --certificatesresolvers.cloudflare.acme.dnschallenge.resolvers=${TRAEFIK_ACME_DNS_RESOLVERS:-1.1.1.1:53,1.0.0.1:53}
+      - --certificatesresolvers.cloudflare.acme.dnschallenge.propagation.delaybeforechecks=${TRAEFIK_ACME_DNS_DELAY:-30s}
+
+      - --api.dashboard=true
+      - --api.insecure=false
+
+    ports:
+      - "${TRAEFIK_HTTP_PORT:-80}:80"
+      - "${TRAEFIK_HTTPS_PORT:-443}:443"
+
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - traefik-letsencrypt:/letsencrypt
+      - traefik-dynamic:/etc/traefik/dynamic:ro
+
+    networks:
+      - traefik_network
+
+volumes:
+  traefik-letsencrypt:
+    name: ${TRAEFIK_ACME_VOLUME:-traefik-letsencrypt}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${TRAEFIK_DATA_PATH:?Set TRAEFIK_DATA_PATH}/letsencrypt
+
+  traefik-dynamic:
+    name: ${TRAEFIK_DYNAMIC_VOLUME:-traefik-dynamic}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${TRAEFIK_DATA_PATH:?Set TRAEFIK_DATA_PATH}/dynamic
+
+networks:
+  traefik_network:
+    driver: bridge
