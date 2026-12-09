@@ -2,7 +2,7 @@ services:
   homeassistant:
     ports: !reset []
 
-    networks:
+    networks: !override
       - homeassistant_proxy
 
     labels:

@@ -2,7 +2,7 @@ services:
   mosquitto:
     ports: !reset []
 
-    networks:
+    networks: !override
       - mosquitto_shared
 
 networks:

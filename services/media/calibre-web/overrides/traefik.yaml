@@ -2,7 +2,7 @@ services:
   calibre-web:
     ports: !reset []
 
-    networks:
+    networks: !override
       - calibre_web_proxy
 
     labels:

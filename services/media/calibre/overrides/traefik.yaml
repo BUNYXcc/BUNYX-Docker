@@ -3,7 +3,7 @@ services:
     ports: !override
       - "${CALIBRE_CONTENT_PORT:-8081}:8081"
 
-    networks:
+    networks: !override
       - calibre_proxy
 
     labels:

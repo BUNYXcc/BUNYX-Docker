@@ -5,7 +5,7 @@ services:
 
     ports: !reset []
 
-    networks:
+    networks: !override
       - jellyfin_proxy
 
     labels:
