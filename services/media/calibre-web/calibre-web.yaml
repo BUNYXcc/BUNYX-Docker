@@ -1,0 +1,35 @@
+services:
+  calibre-web:
+    image: lscr.io/linuxserver/calibre-web:${CALIBRE_WEB_VERSION:-latest}
+    container_name: calibre-web
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      PUID: ${CALIBRE_WEB_UID:?Set CALIBRE_WEB_UID}
+      PGID: ${CALIBRE_WEB_GID:?Set CALIBRE_WEB_GID}
+
+    ports:
+      - "${CALIBRE_WEB_PORT:-8083}:8083"
+
+    volumes:
+      - calibre-web-config:/config
+      - ${CALIBRE_WEB_BOOKS_PATH:?Set CALIBRE_WEB_BOOKS_PATH}:/books
+
+    networks:
+      - calibre_web_network
+
+volumes:
+  calibre-web-config:
+    name: ${CALIBRE_WEB_CONFIG_VOLUME:-calibre-web-config}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${CALIBRE_WEB_DATA_PATH:?Set CALIBRE_WEB_DATA_PATH}/config
+
+networks:
+  calibre_web_network:
+    driver: bridge

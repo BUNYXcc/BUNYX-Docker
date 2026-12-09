@@ -1,0 +1,20 @@
+services:
+  calibre-web:
+    ports: !reset []
+
+    networks:
+      - calibre_web_proxy
+
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "${CALIBRE_WEB_PROXY_NETWORK:-calibre-web-proxy}"
+      traefik.http.routers.calibre-web.rule: "Host(`${CALIBRE_WEB_HOST:?Set CALIBRE_WEB_HOST}`)"
+      traefik.http.routers.calibre-web.entrypoints: "${CALIBRE_WEB_TRAEFIK_ENTRYPOINT:-websecure}"
+      traefik.http.routers.calibre-web.tls: "true"
+      traefik.http.routers.calibre-web.tls.certresolver: "${CALIBRE_WEB_TRAEFIK_CERTRESOLVER:-cloudflare}"
+      traefik.http.services.calibre-web.loadbalancer.server.port: "8083"
+
+networks:
+  calibre_web_proxy:
+    external: true
+    name: ${CALIBRE_WEB_PROXY_NETWORK:-calibre-web-proxy}
