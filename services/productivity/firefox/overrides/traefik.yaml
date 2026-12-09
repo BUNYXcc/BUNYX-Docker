@@ -1,0 +1,20 @@
+services:
+  firefox:
+    ports: !reset []
+
+    networks: !override
+      - firefox_proxy
+
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "${FIREFOX_PROXY_NETWORK:-firefox-proxy}"
+      traefik.http.routers.firefox.rule: "Host(`${FIREFOX_HOST:?Set FIREFOX_HOST}`)"
+      traefik.http.routers.firefox.entrypoints: "${FIREFOX_TRAEFIK_ENTRYPOINT:-websecure}"
+      traefik.http.routers.firefox.tls: "true"
+      traefik.http.routers.firefox.tls.certresolver: "${FIREFOX_TRAEFIK_CERTRESOLVER:-cloudflare}"
+      traefik.http.services.firefox.loadbalancer.server.port: "5800"
+
+networks:
+  firefox_proxy:
+    external: true
+    name: ${FIREFOX_PROXY_NETWORK:-firefox-proxy}

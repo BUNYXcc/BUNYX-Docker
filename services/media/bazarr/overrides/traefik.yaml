@@ -1,0 +1,20 @@
+services:
+  bazarr:
+    ports: !reset []
+
+    networks: !override
+      - bazarr_proxy
+
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "${BAZARR_PROXY_NETWORK:-arr-proxy}"
+      traefik.http.routers.bazarr.rule: "Host(`${BAZARR_HOST:?Set BAZARR_HOST}`)"
+      traefik.http.routers.bazarr.entrypoints: "${BAZARR_TRAEFIK_ENTRYPOINT:-websecure}"
+      traefik.http.routers.bazarr.tls: "true"
+      traefik.http.routers.bazarr.tls.certresolver: "${BAZARR_TRAEFIK_CERTRESOLVER:-cloudflare}"
+      traefik.http.services.bazarr.loadbalancer.server.port: "6767"
+
+networks:
+  bazarr_proxy:
+    external: true
+    name: ${BAZARR_PROXY_NETWORK:-arr-proxy}

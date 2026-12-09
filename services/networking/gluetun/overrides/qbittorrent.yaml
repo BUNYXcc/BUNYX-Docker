@@ -1,0 +1,4 @@
+services:
+  gluetun:
+    ports:
+      - "${GLUETUN_QBITTORRENT_WEBUI_PORT:-8080}:8080"

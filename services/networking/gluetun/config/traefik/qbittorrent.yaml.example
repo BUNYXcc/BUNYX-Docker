@@ -1,0 +1,15 @@
+http:
+  routers:
+    qbittorrent:
+      rule: "Host(`qbittorrent.example.com`)"
+      entryPoints:
+        - websecure
+      service: qbittorrent
+      tls:
+        certResolver: cloudflare
+
+  services:
+    qbittorrent:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.100.10:8080"

@@ -1,0 +1,20 @@
+services:
+  seerr:
+    ports: !reset []
+
+    networks: !override
+      - seerr_proxy
+
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "${SEERR_PROXY_NETWORK:-arr-proxy}"
+      traefik.http.routers.seerr.rule: "Host(`${SEERR_HOST:?Set SEERR_HOST}`)"
+      traefik.http.routers.seerr.entrypoints: "${SEERR_TRAEFIK_ENTRYPOINT:-websecure}"
+      traefik.http.routers.seerr.tls: "true"
+      traefik.http.routers.seerr.tls.certresolver: "${SEERR_TRAEFIK_CERTRESOLVER:-cloudflare}"
+      traefik.http.services.seerr.loadbalancer.server.port: "5055"
+
+networks:
+  seerr_proxy:
+    external: true
+    name: ${SEERR_PROXY_NETWORK:-arr-proxy}

@@ -1,0 +1,33 @@
+services:
+  gluetun:
+    image: qmcgaw/gluetun:${GLUETUN_VERSION:-latest}
+    container_name: gluetun
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    cap_add:
+      - NET_ADMIN
+
+    devices:
+      - /dev/net/tun:/dev/net/tun
+
+    volumes:
+      - gluetun-data:/gluetun
+
+    networks:
+      - gluetun_network
+
+volumes:
+  gluetun-data:
+    name: ${GLUETUN_DATA_VOLUME:-gluetun}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${GLUETUN_DATA_PATH:?Set GLUETUN_DATA_PATH}/config
+
+networks:
+  gluetun_network:
+    driver: bridge

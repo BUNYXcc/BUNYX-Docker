@@ -1,0 +1,15 @@
+http:
+  routers:
+    firefox:
+      rule: "Host(`firefox.example.com`)"
+      entryPoints:
+        - websecure
+      service: firefox
+      tls:
+        certResolver: cloudflare
+
+  services:
+    firefox:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.100.10:5800"

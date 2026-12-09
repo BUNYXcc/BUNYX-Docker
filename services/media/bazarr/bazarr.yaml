@@ -1,0 +1,36 @@
+services:
+  bazarr:
+    image: lscr.io/linuxserver/bazarr:${BAZARR_VERSION:-latest}
+    container_name: bazarr
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      PUID: ${BAZARR_UID:?Set BAZARR_UID}
+      PGID: ${BAZARR_GID:?Set BAZARR_GID}
+
+    ports:
+      - "${BAZARR_PORT:-6767}:6767"
+
+    volumes:
+      - bazarr-config:/config
+      - ${BAZARR_MEDIA_PATH:?Set BAZARR_MEDIA_PATH}:/media
+      - ${BAZARR_DOWNLOADS_PATH:?Set BAZARR_DOWNLOADS_PATH}:/downloads
+
+    networks:
+      - bazarr_network
+
+volumes:
+  bazarr-config:
+    name: ${BAZARR_CONFIG_VOLUME:-bazarr}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${BAZARR_DATA_PATH:?Set BAZARR_DATA_PATH}/config
+
+networks:
+  bazarr_network:
+    driver: bridge

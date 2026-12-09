@@ -1,0 +1,20 @@
+services:
+  lidarr:
+    ports: !reset []
+
+    networks: !override
+      - lidarr_proxy
+
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "${LIDARR_PROXY_NETWORK:-arr-proxy}"
+      traefik.http.routers.lidarr.rule: "Host(`${LIDARR_HOST:?Set LIDARR_HOST}`)"
+      traefik.http.routers.lidarr.entrypoints: "${LIDARR_TRAEFIK_ENTRYPOINT:-websecure}"
+      traefik.http.routers.lidarr.tls: "true"
+      traefik.http.routers.lidarr.tls.certresolver: "${LIDARR_TRAEFIK_CERTRESOLVER:-cloudflare}"
+      traefik.http.services.lidarr.loadbalancer.server.port: "8686"
+
+networks:
+  lidarr_proxy:
+    external: true
+    name: ${LIDARR_PROXY_NETWORK:-arr-proxy}

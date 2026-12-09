@@ -1,0 +1,9 @@
+services:
+  gluetun:
+    networks: !override
+      - gluetun_shared
+
+networks:
+  gluetun_shared:
+    external: true
+    name: ${GLUETUN_SHARED_NETWORK:-arr-proxy}

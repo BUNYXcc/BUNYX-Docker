@@ -1,0 +1,36 @@
+services:
+  sonarr:
+    image: lscr.io/linuxserver/sonarr:${SONARR_VERSION:-latest}
+    container_name: sonarr
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      PUID: ${SONARR_UID:?Set SONARR_UID}
+      PGID: ${SONARR_GID:?Set SONARR_GID}
+
+    ports:
+      - "${SONARR_PORT:-8989}:8989"
+
+    volumes:
+      - sonarr-config:/config
+      - ${SONARR_MEDIA_PATH:?Set SONARR_MEDIA_PATH}:/media
+      - ${SONARR_DOWNLOADS_PATH:?Set SONARR_DOWNLOADS_PATH}:/downloads
+
+    networks:
+      - sonarr_network
+
+volumes:
+  sonarr-config:
+    name: ${SONARR_CONFIG_VOLUME:-sonarr}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${SONARR_DATA_PATH:?Set SONARR_DATA_PATH}/config
+
+networks:
+  sonarr_network:
+    driver: bridge

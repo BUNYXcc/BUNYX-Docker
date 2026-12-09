@@ -1,0 +1,19 @@
+services:
+  gluetun:
+    networks: !override
+      - gluetun_proxy
+
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "${GLUETUN_PROXY_NETWORK:-gluetun-proxy}"
+      traefik.http.routers.firefox.rule: "Host(`${GLUETUN_FIREFOX_HOST:?Set GLUETUN_FIREFOX_HOST}`)"
+      traefik.http.routers.firefox.entrypoints: "${GLUETUN_TRAEFIK_ENTRYPOINT:-websecure}"
+      traefik.http.routers.firefox.tls: "true"
+      traefik.http.routers.firefox.tls.certresolver: "${GLUETUN_TRAEFIK_CERTRESOLVER:-cloudflare}"
+      traefik.http.routers.firefox.service: firefox
+      traefik.http.services.firefox.loadbalancer.server.port: "5800"
+
+networks:
+  gluetun_proxy:
+    external: true
+    name: ${GLUETUN_PROXY_NETWORK:-gluetun-proxy}

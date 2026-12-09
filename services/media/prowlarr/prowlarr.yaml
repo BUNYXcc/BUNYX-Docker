@@ -1,0 +1,34 @@
+services:
+  prowlarr:
+    image: lscr.io/linuxserver/prowlarr:${PROWLARR_VERSION:-latest}
+    container_name: prowlarr
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      PUID: ${PROWLARR_UID:?Set PROWLARR_UID}
+      PGID: ${PROWLARR_GID:?Set PROWLARR_GID}
+
+    ports:
+      - "${PROWLARR_PORT:-9696}:9696"
+
+    volumes:
+      - prowlarr-config:/config
+
+    networks:
+      - prowlarr_network
+
+volumes:
+  prowlarr-config:
+    name: ${PROWLARR_CONFIG_VOLUME:-prowlarr}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${PROWLARR_DATA_PATH:?Set PROWLARR_DATA_PATH}/config
+
+networks:
+  prowlarr_network:
+    driver: bridge

@@ -1,0 +1,39 @@
+services:
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:${QBITTORRENT_VERSION:-latest}
+    container_name: qbittorrent
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      PUID: ${QBITTORRENT_UID:?Set QBITTORRENT_UID}
+      PGID: ${QBITTORRENT_GID:?Set QBITTORRENT_GID}
+      WEBUI_PORT: ${QBITTORRENT_WEBUI_PORT:-8080}
+      TORRENTING_PORT: ${QBITTORRENT_LISTEN_PORT:-6881}
+
+    ports:
+      - "${QBITTORRENT_WEBUI_PORT:-8080}:${QBITTORRENT_WEBUI_PORT:-8080}"
+      - "${QBITTORRENT_LISTEN_PORT:-6881}:${QBITTORRENT_LISTEN_PORT:-6881}/tcp"
+      - "${QBITTORRENT_LISTEN_PORT:-6881}:${QBITTORRENT_LISTEN_PORT:-6881}/udp"
+
+    volumes:
+      - qbittorrent-config:/config
+      - ${QBITTORRENT_DOWNLOADS_PATH:?Set QBITTORRENT_DOWNLOADS_PATH}:/downloads
+
+    networks:
+      - qbittorrent_network
+
+volumes:
+  qbittorrent-config:
+    name: ${QBITTORRENT_CONFIG_VOLUME:-qbittorrent}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${QBITTORRENT_DATA_PATH:?Set QBITTORRENT_DATA_PATH}/config
+
+networks:
+  qbittorrent_network:
+    driver: bridge

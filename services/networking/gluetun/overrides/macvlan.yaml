@@ -1,0 +1,10 @@
+services:
+  gluetun:
+    networks: !override
+      gluetun_macvlan:
+        ipv4_address: ${GLUETUN_IP:?Set GLUETUN_IP}
+
+networks:
+  gluetun_macvlan:
+    external: true
+    name: ${GLUETUN_EXTERNAL_NETWORK:?Set GLUETUN_EXTERNAL_NETWORK}

@@ -1,0 +1,35 @@
+services:
+  firefox:
+    image: jlesage/firefox:${FIREFOX_VERSION:-latest}
+    container_name: firefox
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      USER_ID: ${FIREFOX_UID:?Set FIREFOX_UID}
+      GROUP_ID: ${FIREFOX_GID:?Set FIREFOX_GID}
+
+    ports:
+      - "${FIREFOX_PORT:-5800}:5800"
+
+    volumes:
+      - firefox-config:/config
+      - ${FIREFOX_DOWNLOADS_PATH:?Set FIREFOX_DOWNLOADS_PATH}:/downloads
+
+    networks:
+      - firefox_network
+
+volumes:
+  firefox-config:
+    name: ${FIREFOX_CONFIG_VOLUME:-firefox}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${FIREFOX_DATA_PATH:?Set FIREFOX_DATA_PATH}/config
+
+networks:
+  firefox_network:
+    driver: bridge

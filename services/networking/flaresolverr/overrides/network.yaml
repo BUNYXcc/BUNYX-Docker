@@ -1,0 +1,11 @@
+services:
+  flaresolverr:
+    ports: !reset []
+
+    networks: !override
+      - flaresolverr_shared
+
+networks:
+  flaresolverr_shared:
+    external: true
+    name: ${FLARESOLVERR_SHARED_NETWORK:-arr-proxy}

@@ -1,0 +1,20 @@
+services:
+  prowlarr:
+    ports: !reset []
+
+    networks: !override
+      - prowlarr_proxy
+
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "${PROWLARR_PROXY_NETWORK:-arr-proxy}"
+      traefik.http.routers.prowlarr.rule: "Host(`${PROWLARR_HOST:?Set PROWLARR_HOST}`)"
+      traefik.http.routers.prowlarr.entrypoints: "${PROWLARR_TRAEFIK_ENTRYPOINT:-websecure}"
+      traefik.http.routers.prowlarr.tls: "true"
+      traefik.http.routers.prowlarr.tls.certresolver: "${PROWLARR_TRAEFIK_CERTRESOLVER:-cloudflare}"
+      traefik.http.services.prowlarr.loadbalancer.server.port: "9696"
+
+networks:
+  prowlarr_proxy:
+    external: true
+    name: ${PROWLARR_PROXY_NETWORK:-arr-proxy}

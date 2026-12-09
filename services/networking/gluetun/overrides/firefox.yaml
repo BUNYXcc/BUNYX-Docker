@@ -1,0 +1,4 @@
+services:
+  gluetun:
+    ports:
+      - "${GLUETUN_FIREFOX_PORT:-5800}:5800"

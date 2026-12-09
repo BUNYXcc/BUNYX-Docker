@@ -1,0 +1,30 @@
+services:
+  vaultwarden:
+    image: vaultwarden/server:${VAULTWARDEN_VERSION:-latest}
+    container_name: vaultwarden
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    ports:
+      - "${VAULTWARDEN_PORT:-8080}:80"
+
+    volumes:
+      - vaultwarden-data:/data
+
+    networks:
+      - vaultwarden_network
+
+volumes:
+  vaultwarden-data:
+    name: ${VAULTWARDEN_DATA_VOLUME:-vaultwarden-data}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${VAULTWARDEN_DATA_PATH:?Set VAULTWARDEN_DATA_PATH}/appdata
+
+networks:
+  vaultwarden_network:
+    driver: bridge

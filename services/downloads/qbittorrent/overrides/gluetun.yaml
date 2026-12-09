@@ -1,0 +1,6 @@
+services:
+  qbittorrent:
+    network_mode: "container:${QBITTORRENT_VPN_CONTAINER:-gluetun}"
+
+    networks: !reset []
+    ports: !reset []

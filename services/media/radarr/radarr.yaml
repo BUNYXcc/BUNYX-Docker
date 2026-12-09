@@ -1,0 +1,36 @@
+services:
+  radarr:
+    image: lscr.io/linuxserver/radarr:${RADARR_VERSION:-latest}
+    container_name: radarr
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      PUID: ${RADARR_UID:?Set RADARR_UID}
+      PGID: ${RADARR_GID:?Set RADARR_GID}
+
+    ports:
+      - "${RADARR_PORT:-7878}:7878"
+
+    volumes:
+      - radarr-config:/config
+      - ${RADARR_MEDIA_PATH:?Set RADARR_MEDIA_PATH}:/media
+      - ${RADARR_DOWNLOADS_PATH:?Set RADARR_DOWNLOADS_PATH}:/downloads
+
+    networks:
+      - radarr_network
+
+volumes:
+  radarr-config:
+    name: ${RADARR_CONFIG_VOLUME:-radarr}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${RADARR_DATA_PATH:?Set RADARR_DATA_PATH}/config
+
+networks:
+  radarr_network:
+    driver: bridge

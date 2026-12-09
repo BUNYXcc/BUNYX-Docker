@@ -1,0 +1,20 @@
+services:
+  radarr:
+    ports: !reset []
+
+    networks: !override
+      - radarr_proxy
+
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "${RADARR_PROXY_NETWORK:-arr-proxy}"
+      traefik.http.routers.radarr.rule: "Host(`${RADARR_HOST:?Set RADARR_HOST}`)"
+      traefik.http.routers.radarr.entrypoints: "${RADARR_TRAEFIK_ENTRYPOINT:-websecure}"
+      traefik.http.routers.radarr.tls: "true"
+      traefik.http.routers.radarr.tls.certresolver: "${RADARR_TRAEFIK_CERTRESOLVER:-cloudflare}"
+      traefik.http.services.radarr.loadbalancer.server.port: "7878"
+
+networks:
+  radarr_proxy:
+    external: true
+    name: ${RADARR_PROXY_NETWORK:-arr-proxy}

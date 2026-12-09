@@ -1,0 +1,18 @@
+services:
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:${FLARESOLVERR_VERSION:-latest}
+    container_name: flaresolverr
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    ports:
+      - "${FLARESOLVERR_BIND_IP:-127.0.0.1}:${FLARESOLVERR_PORT:-8191}:8191"
+
+    networks:
+      - flaresolverr_network
+
+networks:
+  flaresolverr_network:
+    driver: bridge

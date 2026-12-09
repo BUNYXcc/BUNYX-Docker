@@ -1,0 +1,6 @@
+services:
+  firefox:
+    network_mode: "container:${FIREFOX_VPN_CONTAINER:-gluetun}"
+
+    networks: !reset []
+    ports: !reset []

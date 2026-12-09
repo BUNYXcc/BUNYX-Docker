@@ -1,0 +1,36 @@
+services:
+  lidarr:
+    image: lscr.io/linuxserver/lidarr:${LIDARR_VERSION:-latest}
+    container_name: lidarr
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      PUID: ${LIDARR_UID:?Set LIDARR_UID}
+      PGID: ${LIDARR_GID:?Set LIDARR_GID}
+
+    ports:
+      - "${LIDARR_PORT:-8686}:8686"
+
+    volumes:
+      - lidarr-config:/config
+      - ${LIDARR_MUSIC_PATH:?Set LIDARR_MUSIC_PATH}:/music
+      - ${LIDARR_DOWNLOADS_PATH:?Set LIDARR_DOWNLOADS_PATH}:/downloads
+
+    networks:
+      - lidarr_network
+
+volumes:
+  lidarr-config:
+    name: ${LIDARR_CONFIG_VOLUME:-lidarr}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${LIDARR_DATA_PATH:?Set LIDARR_DATA_PATH}/config
+
+networks:
+  lidarr_network:
+    driver: bridge
