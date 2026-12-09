@@ -1,0 +1,9 @@
+services:
+  jellyfin:
+    networks:
+      - jellyfin_shared
+
+networks:
+  jellyfin_shared:
+    external: true
+    name: ${JELLYFIN_SHARED_NETWORK:-media}

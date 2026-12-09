@@ -1,0 +1,9 @@
+services:
+  jellystat:
+    networks:
+      - jellystat_shared
+
+networks:
+  jellystat_shared:
+    external: true
+    name: ${JELLYSTAT_SHARED_NETWORK:-media}
