@@ -1,3 +1,6 @@
+# Recommended for isolated VPN VLAN deployments.
+# Replace the example hostname and VLAN IP. Requires a matching TLS certificate.
+# To request a certificate instead, configure tls.certResolver on the router.
 http:
   routers:
     qbittorrent:
@@ -5,8 +8,7 @@ http:
       entryPoints:
         - websecure
       service: qbittorrent
-      tls:
-        certResolver: cloudflare
+      tls: {}
 
   services:
     qbittorrent:
