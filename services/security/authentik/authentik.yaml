@@ -1,0 +1,128 @@
+services:
+  authentik-postgresql:
+    image: docker.io/library/postgres:${AUTHENTIK_DB_VERSION:-16-alpine}
+    container_name: authentik-postgresql
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${PG_DB:-authentik}
+      POSTGRES_USER: ${PG_USER:-authentik}
+      POSTGRES_PASSWORD: ${PG_PASS:?Set PG_PASS}
+      TZ: ${TZ:-UTC}
+
+    volumes:
+      - authentik-database:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -d "$$POSTGRES_DB" -U "$$POSTGRES_USER"
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+    networks:
+      - authentik_network
+
+  authentik-server:
+    image: ${AUTHENTIK_IMAGE:-ghcr.io/goauthentik/server}:${AUTHENTIK_TAG:-2026.5.6}
+    container_name: authentik-server
+    restart: unless-stopped
+    command: server
+
+    env_file:
+      - .env
+
+    environment:
+      AUTHENTIK_POSTGRESQL__HOST: authentik-postgresql
+      AUTHENTIK_POSTGRESQL__NAME: ${PG_DB:-authentik}
+      AUTHENTIK_POSTGRESQL__USER: ${PG_USER:-authentik}
+      AUTHENTIK_POSTGRESQL__PASSWORD: ${PG_PASS:?Set PG_PASS}
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?Set AUTHENTIK_SECRET_KEY}
+
+    shm_size: ${AUTHENTIK_SHM_SIZE:-512mb}
+
+    ports:
+      - "${COMPOSE_PORT_HTTP:-9000}:9000"
+      - "${COMPOSE_PORT_HTTPS:-9443}:9443"
+
+    volumes:
+      - authentik-appdata:/data
+      - authentik-templates:/templates
+
+    depends_on:
+      authentik-postgresql:
+        condition: service_healthy
+
+    networks:
+      - authentik_network
+
+  authentik-worker:
+    image: ${AUTHENTIK_IMAGE:-ghcr.io/goauthentik/server}:${AUTHENTIK_TAG:-2026.5.6}
+    container_name: authentik-worker
+    restart: unless-stopped
+    command: worker
+    user: root
+
+    env_file:
+      - .env
+
+    environment:
+      AUTHENTIK_POSTGRESQL__HOST: authentik-postgresql
+      AUTHENTIK_POSTGRESQL__NAME: ${PG_DB:-authentik}
+      AUTHENTIK_POSTGRESQL__USER: ${PG_USER:-authentik}
+      AUTHENTIK_POSTGRESQL__PASSWORD: ${PG_PASS:?Set PG_PASS}
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?Set AUTHENTIK_SECRET_KEY}
+
+    shm_size: ${AUTHENTIK_SHM_SIZE:-512mb}
+
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - authentik-appdata:/data
+      - authentik-certs:/certs
+      - authentik-templates:/templates
+
+    depends_on:
+      authentik-postgresql:
+        condition: service_healthy
+
+    networks:
+      - authentik_network
+
+volumes:
+  authentik-database:
+    name: ${AUTHENTIK_DB_VOLUME:-authentik-database}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${AUTHENTIK_DATA_PATH:?Set AUTHENTIK_DATA_PATH}/database
+
+  authentik-appdata:
+    name: ${AUTHENTIK_APPDATA_VOLUME:-authentik-appdata}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${AUTHENTIK_DATA_PATH:?Set AUTHENTIK_DATA_PATH}/appdata
+
+  authentik-certs:
+    name: ${AUTHENTIK_CERTS_VOLUME:-authentik-certs}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${AUTHENTIK_DATA_PATH:?Set AUTHENTIK_DATA_PATH}/certs
+
+  authentik-templates:
+    name: ${AUTHENTIK_TEMPLATES_VOLUME:-authentik-templates}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${AUTHENTIK_DATA_PATH:?Set AUTHENTIK_DATA_PATH}/custom-templates
+
+networks:
+  authentik_network:
+    driver: bridge

@@ -1,0 +1,39 @@
+services:
+  technitium:
+    image: technitium/dns-server:${TECHNITIUM_VERSION:-latest}
+    container_name: technitium
+    hostname: ${DNS_SERVER_DOMAIN:-dns.example.com}
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    ports:
+      # DNS service
+      - "${TECHNITIUM_BIND_IP:?Set TECHNITIUM_BIND_IP}:53:53/udp"
+      - "${TECHNITIUM_BIND_IP:?Set TECHNITIUM_BIND_IP}:53:53/tcp"
+
+      # Administration interface
+      - "${TECHNITIUM_WEB_PORT:-5380}:5380/tcp"
+
+    volumes:
+      - technitium-config:/etc/dns
+
+    sysctls:
+      - net.ipv4.ip_local_port_range=1024 65535
+
+    networks:
+      - technitium_network
+
+volumes:
+  technitium-config:
+    name: ${TECHNITIUM_CONFIG_VOLUME:-technitium-config}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${TECHNITIUM_DATA_PATH:?Set TECHNITIUM_DATA_PATH}/config
+
+networks:
+  technitium_network:
+    driver: bridge

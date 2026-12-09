@@ -1,0 +1,22 @@
+services:
+  technitium:
+    ports: !override
+      - "${TECHNITIUM_BIND_IP:?Set TECHNITIUM_BIND_IP}:53:53/udp"
+      - "${TECHNITIUM_BIND_IP:?Set TECHNITIUM_BIND_IP}:53:53/tcp"
+
+    networks: !override
+      - technitium_proxy
+
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "${TECHNITIUM_PROXY_NETWORK:-technitium-proxy}"
+      traefik.http.routers.technitium.rule: "Host(`${TECHNITIUM_HOST:?Set TECHNITIUM_HOST}`)"
+      traefik.http.routers.technitium.entrypoints: "${TECHNITIUM_TRAEFIK_ENTRYPOINT:-websecure}"
+      traefik.http.routers.technitium.tls: "true"
+      traefik.http.routers.technitium.tls.certresolver: "${TECHNITIUM_TRAEFIK_CERTRESOLVER:-cloudflare}"
+      traefik.http.services.technitium.loadbalancer.server.port: "5380"
+
+networks:
+  technitium_proxy:
+    external: true
+    name: ${TECHNITIUM_PROXY_NETWORK:-technitium-proxy}

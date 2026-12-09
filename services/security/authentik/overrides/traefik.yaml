@@ -1,0 +1,20 @@
+services:
+  authentik-server:
+    ports: !reset []
+
+    networks:
+      - authentik_proxy
+
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "${AUTHENTIK_PROXY_NETWORK:-authentik-proxy}"
+      traefik.http.routers.authentik.rule: "Host(`${AUTHENTIK_HOST:?Set AUTHENTIK_HOST}`)"
+      traefik.http.routers.authentik.entrypoints: "${AUTHENTIK_TRAEFIK_ENTRYPOINT:-websecure}"
+      traefik.http.routers.authentik.tls: "true"
+      traefik.http.routers.authentik.tls.certresolver: "${AUTHENTIK_TRAEFIK_CERTRESOLVER:-cloudflare}"
+      traefik.http.services.authentik.loadbalancer.server.port: "9000"
+
+networks:
+  authentik_proxy:
+    external: true
+    name: ${AUTHENTIK_PROXY_NETWORK:-authentik-proxy}
