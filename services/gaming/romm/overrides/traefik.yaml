@@ -1,0 +1,20 @@
+services:
+  romm:
+    ports: !reset []
+
+    networks:
+      - romm_proxy
+
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "${ROMM_PROXY_NETWORK:-romm-proxy}"
+      traefik.http.routers.romm.rule: "Host(`${ROMM_HOST:?Set ROMM_HOST}`)"
+      traefik.http.routers.romm.entrypoints: "${ROMM_TRAEFIK_ENTRYPOINT:-websecure}"
+      traefik.http.routers.romm.tls: "true"
+      traefik.http.routers.romm.tls.certresolver: "${ROMM_TRAEFIK_CERTRESOLVER:-cloudflare}"
+      traefik.http.services.romm.loadbalancer.server.port: "8080"
+
+networks:
+  romm_proxy:
+    external: true
+    name: ${ROMM_PROXY_NETWORK:-romm-proxy}

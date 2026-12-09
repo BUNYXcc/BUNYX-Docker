@@ -1,0 +1,102 @@
+services:
+  romm:
+    image: rommapp/romm:${ROMM_VERSION:-latest}
+    container_name: romm
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      DB_HOST: ${ROMM_DB_HOST:-romm-db}
+      DB_NAME: ${ROMM_DB_NAME:-romm}
+      DB_USER: ${ROMM_DB_USER:-romm-user}
+      DB_PASSWD: ${ROMM_DB_PASSWD:?Set ROMM_DB_PASSWD}
+      ROMM_AUTH_SECRET_KEY: ${ROMM_AUTH_SECRET_KEY:?Set ROMM_AUTH_SECRET_KEY}
+
+    ports:
+      - "${ROMM_PORT:-8080}:8080"
+
+    volumes:
+      - romm-config:/romm/config
+      - romm-redis:/redis-data
+      - romm-resources:/romm/resources
+      - romm-assets:/romm/assets
+      - ${ROMM_LIBRARY_PATH:?Set ROMM_LIBRARY_PATH}:/romm/library
+
+    depends_on:
+      romm-db:
+        condition: service_healthy
+
+    networks:
+      - romm_network
+
+  romm-db:
+    image: mariadb:${ROMM_DB_VERSION:-11}
+    container_name: romm-db
+    restart: unless-stopped
+
+    environment:
+      MARIADB_ROOT_PASSWORD: ${ROMM_DB_ROOT_PASSWORD:?Set ROMM_DB_ROOT_PASSWORD}
+      MARIADB_DATABASE: ${ROMM_DB_NAME:-romm}
+      MARIADB_USER: ${ROMM_DB_USER:-romm-user}
+      MARIADB_PASSWORD: ${ROMM_DB_PASSWD:?Set ROMM_DB_PASSWD}
+      TZ: ${TZ:-UTC}
+
+    volumes:
+      - romm-db-data:/var/lib/mysql
+
+    networks:
+      - romm_network
+
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  romm-config:
+    name: ${ROMM_CONFIG_VOLUME:-romm-config}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${ROMM_DATA_PATH:?Set ROMM_DATA_PATH}/config
+
+  romm-redis:
+    name: ${ROMM_REDIS_VOLUME:-romm-redis}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${ROMM_DATA_PATH:?Set ROMM_DATA_PATH}/redis
+
+  romm-resources:
+    name: ${ROMM_RESOURCES_VOLUME:-romm-resources}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${ROMM_DATA_PATH:?Set ROMM_DATA_PATH}/resources
+
+  romm-assets:
+    name: ${ROMM_ASSETS_VOLUME:-romm-assets}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${ROMM_DATA_PATH:?Set ROMM_DATA_PATH}/assets
+
+  romm-db-data:
+    name: ${ROMM_DB_VOLUME:-romm-db-data}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${ROMM_DATA_PATH:?Set ROMM_DATA_PATH}/database
+
+networks:
+  romm_network:
+    driver: bridge
