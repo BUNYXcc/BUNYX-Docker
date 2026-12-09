@@ -1,0 +1,35 @@
+name: Validate Compose
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compose: ["2.24.4", "2.40.3"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Docker Compose and PyYAML
+        env:
+          COMPOSE_VERSION: ${{ matrix.compose }}
+        run: |
+          plugin_dir="$HOME/.docker/cli-plugins"
+          mkdir -p "$plugin_dir"
+          archive=docker-compose-linux-x86_64
+          release="https://github.com/docker/compose/releases/download/v${COMPOSE_VERSION}"
+          curl --fail --silent --show-error --location --remote-name "$release/$archive"
+          curl --fail --silent --show-error --location --remote-name "$release/$archive.sha256"
+          sha256sum --check "$archive.sha256"
+          install -m 0755 "$archive" "$plugin_dir/docker-compose"
+          test "$(docker compose version --short)" = "$COMPOSE_VERSION"
+          python -m pip install PyYAML==6.0.3
+      - name: Validate deployment models
+        run: python tests/validate.py

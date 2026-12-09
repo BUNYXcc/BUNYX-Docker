@@ -1,0 +1,25 @@
+{
+  "compatible_pairs": {
+    "authentik": [["docker", "traefik"]],
+    "homarr": [["docker", "traefik"]],
+    "traefik": [["network", "socket-proxy"]],
+    "gluetun": [
+      ["firefox", "qbittorrent"],
+      ["firefox-traefik", "qbittorrent-traefik"]
+    ]
+  },
+  "mqtt": [
+    {"homeassistant": ["network"], "mosquitto": ["network"]},
+    {"homeassistant": ["traefik-mqtt"], "mosquitto": ["network"]}
+  ],
+  "vpn_gateway_modes": [
+    [],
+    ["macvlan"],
+    ["firefox"],
+    ["qbittorrent"],
+    ["firefox", "qbittorrent"],
+    ["firefox-traefik"],
+    ["qbittorrent-traefik"],
+    ["firefox-traefik", "qbittorrent-traefik"]
+  ]
+}
