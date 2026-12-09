@@ -1,21 +1,30 @@
 # BUNYX-Docker
 
-Modular, reusable Docker configurations for self-hosting and homelabs.
+A modular collection of reusable Docker Compose configurations for self-hosting, homelabs and personal infrastructure.
 
-**Simple by default. Advanced by choice.**
+## About
 
-## Applications
+BUNYX-Docker is a project under BUNYX, a creative brand founded by Cassie and operated by CESRB Creative LLC.
 
-Application configurations live in [`services/`](services/). Each application can be deployed independently or included in a larger Docker Compose project.
+This repository provides reusable Docker configurations featured in BUNYX tutorials and technical content.
 
-## Getting started
+## Getting Started
 
-Install Docker Engine and Docker Compose, then follow the README for the application you want to deploy. Review environment variables and storage paths before starting any containers.
+Browse the `services/` directory for application configurations, environment templates and optional overrides.
 
-## BUNYX
+Installation guides and tutorials are available on the BUNYX website.
 
-Gaming ♡ Tech ♡ Chaos
+## Links
 
-Created by Cassie under the BUNYX brand.
+- [BUNYX](https://bunyx.cc)
+- [CESRB Creative](https://cesrbcreative.com)
 
-https://bunyx.cc
+---
+
+**BUNYX** — Gaming ♡ Tech ♡ Chaos
+
+Operated by CESRB Creative LLC.
+
+**CESRB//BUILT**
+
+*Create on your own terms.*
