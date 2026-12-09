@@ -1,0 +1,24 @@
+# BUNYX-Docker — Demo master Compose
+# Enable only applications you have added and configured locally.
+# Requires Docker Compose v2.20.0 or newer (individual overrides may require newer versions).
+
+name: bunyx-demo
+
+# Basic modular deployment:
+# include:
+#   - services/media/jellyfin/jellyfin.yaml
+#   - services/networking/traefik/traefik.yaml
+
+# Alternatively, include an application with an optional override:
+# include:
+#   - path:
+#       - services/media/jellyfin/jellyfin.yaml
+#       - services/media/jellyfin/overrides/traefik.yaml
+#   - services/networking/traefik/traefik.yaml
+
+# Use one include section. Prepare each application's .env and data directories first.
+# Validate: docker compose config --quiet
+# Deploy:   docker compose up -d
+# Manage:   docker compose up -d jellyfin
+
+services: {}
