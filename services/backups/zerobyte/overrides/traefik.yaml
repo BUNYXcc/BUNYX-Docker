@@ -1,0 +1,23 @@
+services:
+  zerobyte:
+    environment:
+      BASE_URL: https://${ZEROBYTE_HOST:?Set ZEROBYTE_HOST}
+
+    ports: !reset []
+
+    networks: !override
+      - zerobyte_proxy
+
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "${ZEROBYTE_PROXY_NETWORK:-zerobyte-proxy}"
+      traefik.http.routers.zerobyte.rule: "Host(`${ZEROBYTE_HOST:?Set ZEROBYTE_HOST}`)"
+      traefik.http.routers.zerobyte.entrypoints: "${ZEROBYTE_TRAEFIK_ENTRYPOINT:-websecure}"
+      traefik.http.routers.zerobyte.tls: "true"
+      traefik.http.routers.zerobyte.tls.certresolver: "${ZEROBYTE_TRAEFIK_CERTRESOLVER:-cloudflare}"
+      traefik.http.services.zerobyte.loadbalancer.server.port: "4096"
+
+networks:
+  zerobyte_proxy:
+    external: true
+    name: ${ZEROBYTE_PROXY_NETWORK:-zerobyte-proxy}

@@ -1,0 +1,53 @@
+services:
+  zerobyte:
+    image: ghcr.io/nicotsx/zerobyte:${ZEROBYTE_VERSION:-v0.41.0}
+    container_name: zerobyte
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      APP_SECRET: ${APP_SECRET:?Set APP_SECRET}
+
+    cap_add:
+      - SYS_ADMIN
+
+    devices:
+      - /dev/fuse:/dev/fuse
+
+    pids_limit: ${ZEROBYTE_PIDS_LIMIT:-512}
+
+    ports:
+      - "${ZEROBYTE_PORT:-4096}:4096"
+
+    volumes:
+      - zerobyte-data:/var/lib/zerobyte
+      - ${ZEROBYTE_REPOSITORIES_PATH:?Set ZEROBYTE_REPOSITORIES_PATH}:/repositories
+
+      # Add local directories you want to back up.
+      # - /path/to/application/data:/sources/application:ro
+
+      # Existing Docker volumes can also be mounted.
+      # - example-source:/sources/example:ro
+
+    networks:
+      - zerobyte_network
+
+volumes:
+  zerobyte-data:
+    name: ${ZEROBYTE_DATA_VOLUME:-zerobyte-data}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${ZEROBYTE_DATA_PATH:?Set ZEROBYTE_DATA_PATH}/appdata
+
+  # Optional existing Docker volume to back up.
+  # example-source:
+  #   external: true
+  #   name: example-volume
+
+networks:
+  zerobyte_network:
+    driver: bridge
