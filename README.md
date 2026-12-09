@@ -4,6 +4,8 @@
 
 Hey, I’m Cassie. BUNYX-Docker is where I share the Docker Compose setups I use in my homelab and tutorials. If you’re self-hosting your first app or running a whole stack, you can start with one app and add what you need as you go.
 
+My goal is to build a giant catalog of containers I’ve tested and make a video showing how to install each one.
+
 Each app can run on its own. Its environment template gives you a place to set paths, ports, and credentials. Named volumes can point to folders you choose. When you want a shared stack, Compose can include the same app files in a single project. Features like Traefik, shared networks, and VPN routing are available through optional overrides where they fit. The default setups keep app networks separate.
 
 [Browse apps](#application-catalog) · [Quick start](#quick-start) · [Deployment patterns](#deployment-patterns) · [BUNYX Guides](https://bunyx.cc/guides/)
