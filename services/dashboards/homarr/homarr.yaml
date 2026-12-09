@@ -1,0 +1,34 @@
+services:
+  homarr:
+    image: ghcr.io/homarr-labs/homarr:${HOMARR_VERSION:-latest}
+    container_name: homarr
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      SECRET_ENCRYPTION_KEY: ${HOMARR_SECRET_ENCRYPTION_KEY:?Set HOMARR_SECRET_ENCRYPTION_KEY}
+
+    ports:
+      - "${HOMARR_PORT:-7575}:7575"
+
+    volumes:
+      - homarr-appdata:/appdata
+      - /var/run/docker.sock:/var/run/docker.sock
+
+    networks:
+      - homarr_network
+
+volumes:
+  homarr-appdata:
+    name: ${HOMARR_APPDATA_VOLUME:-homarr-appdata}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${HOMARR_DATA_PATH:?Set HOMARR_DATA_PATH}/appdata
+
+networks:
+  homarr_network:
+    driver: bridge

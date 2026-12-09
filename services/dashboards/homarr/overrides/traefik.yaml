@@ -1,0 +1,23 @@
+services:
+  homarr:
+    environment:
+      BASE_URL: https://${HOMARR_HOST:?Set HOMARR_HOST}
+
+    ports: !reset []
+
+    networks:
+      - homarr_proxy
+
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "${HOMARR_PROXY_NETWORK:-homarr-proxy}"
+      traefik.http.routers.homarr.rule: "Host(`${HOMARR_HOST:?Set HOMARR_HOST}`)"
+      traefik.http.routers.homarr.entrypoints: "${HOMARR_TRAEFIK_ENTRYPOINT:-websecure}"
+      traefik.http.routers.homarr.tls: "true"
+      traefik.http.routers.homarr.tls.certresolver: "${HOMARR_TRAEFIK_CERTRESOLVER:-cloudflare}"
+      traefik.http.services.homarr.loadbalancer.server.port: "7575"
+
+networks:
+  homarr_proxy:
+    external: true
+    name: ${HOMARR_PROXY_NETWORK:-homarr-proxy}
