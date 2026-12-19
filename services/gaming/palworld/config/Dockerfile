@@ -54,7 +54,14 @@ RUN --mount=from=palladium-files,target=/assets --mount=type=bind,target=/config
     && printf 'AdminCommands\nBunyx\n' > Palladium/mods.list \
     && echo 'Palladium : 1' > mods.txt
 
-FROM palladium AS paltools
-RUN --mount=type=bind,target=/config bash /config/paltools/install.sh
+# One optional sibling module. Leave the baseline and Palladium scripts intact.
+FROM palladium AS palladium-give
+RUN --mount=type=bind,target=/config \
+    test "$(grep -Fc 'allow = bunyx.xp' palladium.sh)" = 1 \
+    && sed -i 's/allow = bunyx.xp/allow = bunyx.xp\\nallow = palgift.give/' palladium.sh \
+    && cd ue4ss/Mods \
+    && mkdir -p PalGift Palladium/mods/PalGift/generated \
+    && install -m 0644 /config/pal-give.lua PalGift/mod.lua \
+    && echo PalGift >> Palladium/mods.list
 
 FROM vanilla AS default

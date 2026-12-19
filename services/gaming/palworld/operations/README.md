@@ -1,6 +1,6 @@
 # Backups, releases and optional mods
 
-**Existing BUNYX-01 deployment** — use the [PalTools copy and rollback procedure](../paltools/README.md#production-baseline-and-trial-deployment) for this PR. Keep the working Palladium image, original project, private overrides and snapshots. Do not run an update to test these modules.
+**Existing BUNYX-01 deployment** — use the [existing isolated world and fallback procedure](../palladium/give/README.md) for this PR. Keep the working Palladium image, original project, private overrides and snapshots. Do not run an update to test these modules.
 
 Run commands from the Palworld module on the host. Announce downtime and run `/Save` before a planned stop. The setup assumes the same Docker context and project that created the container. For a master project set `PALWORLD_COMPOSE_FILE` to the absolute master file for the script and use that file for the Compose commands too. Export the original `COMPOSE_PROJECT_NAME` if you used a custom project.
 

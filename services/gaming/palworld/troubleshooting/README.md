@@ -1,10 +1,10 @@
 # Native UE4SS on Palworld 1.1.0.106683
 
-**Current recommendation** — preserve the [confirmed Palladium installation](../palladium/README.md) and use [PalTools only on a trial copy](../paltools/README.md). Keep vanilla as a recovery option. The following incident predates the working setup. The founder verified native gameplay and Xbox crossplay through the NetBird UDP Reverse Proxy. With v1.0.2 the banner appeared, then the process repeatedly aborted after about 30 seconds. Docker reported `OOMKilled=false`. No UE4SS log or game crash report was found. AdminCommands was absent. The exact failing stack on this host is unknown.
+**Current recommendation** — preserve the [confirmed Palladium installation](../palladium/README.md) and use [palladium-give only on the isolated world](../palladium/give/README.md). Keep vanilla as a recovery option. The following incident predates the working setup. The founder verified native gameplay and Xbox crossplay through the NetBird UDP Reverse Proxy. With v1.0.2 the banner appeared, then the process repeatedly aborted after about 30 seconds. Docker reported `OOMKilled=false`. No UE4SS log or game crash report was found. AdminCommands was absent. The exact failing stack on this host is unknown.
 
 **Subsequent founder tests** — the native GH1 preflight passed on the target host, 99/99 indices verified, UE4SS reached its event loop and Xbox gameplay worked in loader-only mode. The later [dkoz UDP stall](../admin/README.md#dkoz-udp-stall) cleared on returning to loader-only. Keep that working installation. The older crash analysis below concerns the superseded loader.
 
-**PalTools at `cf71046`** reached gameplay but failed all command checks. See the [separate bootstrap investigation and private evidence procedure](../paltools/bootstrap/README.md) before troubleshooting the older loader incident.
+**PalTools at `cf71046`** reached gameplay but failed all command checks. See the [separate bootstrap investigation and private evidence procedure](https://github.com/BUNYXcc/BUNYX-Docker/blob/86cad5fb0f2fc75402a4b0d34e726997f8b57aa3/services/gaming/palworld/paltools/bootstrap/README.md) before troubleshooting the older loader incident.
 
 ## What the source and upstream reports establish
 
@@ -178,4 +178,4 @@ Compare the volume name with `$volume`, confirm the original world and Xbox join
 
 ## Mode selection
 
-The confirmed `palladium` target retains both original modules. The separate `paltools` target inherits its pins, replaces its module list and requires the trial entry guard. Keep `admin` for dkoz investigation only. The helper uses the existing bridge and stopped container’s UDP settings, supports a single private game binding plus optional query binding, and leaves the original container intact.
+The confirmed `palladium` target retains both original modules. The separate `palladium-give` target appends PalGift through the existing list and leaves all framework scripts intact. Keep `admin` for dkoz investigation only. The helper uses the existing bridge and stopped container’s UDP settings, supports a single private game binding plus optional query binding, and leaves the original container intact.

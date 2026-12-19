@@ -1,20 +1,13 @@
 -- SPDX-License-Identifier: AGPL-3.0-only
 -- Run once per clean image tree. Substitute only the engine and GH1 file APIs.
-local mode, fault = assert(arg[1]), arg[2]
-assert(mode == "baseline" or mode == "patched")
-local mailbox = fault == "mailbox"
-assert(os.getenv("PALTOOLS_BRIDGE") == (mailbox and "/bridge" or ""))
+local mode = assert(arg[1])
+assert(mode == "baseline" or mode == "give")
 local scripts = assert(os.getenv("PALLADIUM_MODS_DIR")) .. "/Palladium/Scripts/"
 package.path = scripts .. "?.lua;" .. package.path
 local native = loadfile
 -- GH1 ignores loadfile's mode and environment. Its dofile retains the
 -- filename below LUA_MULTRET and counts it in the returned stack.
-function loadfile(path)
-    if fault == "adapter" and path:match("/owned.lua$") then
-        return function() return function() error("adapter fault") end end
-    end
-    return native(path)
-end
+function loadfile(path) return native(path) end
 function dofile(path) return path, assert(native(path))() end
 
 local hooks, timers, tick = {}, {}
@@ -96,46 +89,7 @@ function FindFirstOf(name) if name == "World" then return world end end
 
 local clock = os.time()
 os.time = function() return clock end
-local logs = assert(os.getenv("PAL_ROOT")) .. "/logs/"
-local function read(name)
-    local f = assert(io.open(logs .. name))
-    local value = f:read("a")
-    f:close()
-    return value
-end
-local function check_trace(stage, message)
-    local actual = read("paltools-startup.log")
-    assert(actual:find(stage .. ".failed", 1, true) and actual:find(message, 1, true)
-        and actual:find("stack traceback:", 1, true), actual)
-end
-if mailbox then
-    -- Redirect only the mailbox paths to the isolated test tree.
-    local open, rename = io.open, os.rename
-    local function fixture(path)
-        if path == "/run/secrets/paltools" then return logs .. "key" end
-        return (path:gsub("^/bridge/", logs))
-    end
-    io.open = function(path, mode) return open(fixture(path), mode) end
-    os.rename = function(src, dst) return rename(fixture(src), fixture(dst)) end
-    assert(io.open("/run/secrets/paltools", "w")):write(("f"):rep(64), "\n"):close()
-end
-local entry = assert(native(scripts .. "main.lua"))
-if fault == "dependency" then
-    package.preload["generated/capabilities"] = function() error("early dependency fault") end
-    assert(not pcall(entry))
-    assert(read("bridge-events.jsonl") == "")
-    check_trace("bootstrap", "early dependency fault")
-    print("Pre-bridge traceback passed")
-    return
-end
-entry()
-if fault == "policy" then
-    check_trace("module.init", "PalTools requires exactly one nonzero PlayerUId")
-    assert(not require("framework").mods.PalTools.ok)
-    print("Module rejection traceback passed")
-    return
-end
-if fault == "adapter" then check_trace("owned", "adapter fault") end
+assert(native(scripts .. "main.lua"))()
 drain()
 local hook = assert(hooks["/Script/Pal.PalPlayerController:EnterChat_Receive"])
 local function chat(from, command)
@@ -153,7 +107,7 @@ local function chat(from, command)
 end
 local commands = {"!give @me Wood 1000", "!pal.spawn @me SheepBall 50", "!xp @me 1000"}
 local help = chat(owner, "!help")
-assert(help:find(mode == "baseline" and "!give" or "!help", 1, true), help)
+assert(help:find("!give", 1, true), help)
 for _, command in ipairs(commands) do
     local denial = chat(guest, command)
     assert(denial:find("denied") or denial:find("not allowed") or denial:find("may not use"), denial)
@@ -167,7 +121,7 @@ assert(#spawns == 1 and spawns[1].CharacterID == "SheepBall" and spawns[1].Level
        and spawns[1].Location.X == 300, spawned)
 local awarded = chat(owner, commands[3])
 assert(awarded:find("XP requested", 1, true), awarded)
-assert(given:find(mode == "baseline" and "1000" or "increase confirmed", 1, true), given)
+assert(given:find("1000", 1, true), given)
 assert(spawned:find("spawn", 1, true), spawned)
 assert(#xp == 1 and xp[1].world == world and xp[1].pos.X == 0 and xp[1].amount == 1000
        and xp[1].radius == 100, awarded)
@@ -177,21 +131,79 @@ events:close()
 for _, marker in ipairs({"bridge.ready", "bridge.hook", "player.chat", "!help", table.unpack(commands)}) do
     assert(log:find(marker, 1, true), marker)
 end
-if mode == "patched" then
-    local startup = read("paltools-startup.log")
-    for _, stage in ipairs({"shell.prepared", "lua.entry", "dependencies.ready", "capabilities.ready",
-        "bridge.initializing", "commands.ready", mailbox and "mailbox.ready" or "mailbox.disabled", "palladium.returned", "chat.registered",
-        "dispatch.tick", "chat.received", "command.dispatch"}) do
-        assert(startup:find(stage, 1, true), stage)
+assert((help:find("!pal.give", 1, true) ~= nil) == (mode == "give"))
+print(mode .. " full chat bootstrap passed")
+if mode == "baseline" then return end
+
+-- Only engine objects are simulated. Use the actual permission resolver,
+-- EnterChat callback, player-name cache, timer, dispatch and message path.
+local function storage(n)
+    local slots = {}
+    for i=1, n do
+        slots[i] = mock({
+            IsEmpty = function(self) return self.handle == nil end,
+            IsLocked = function(self) return self.locked == true end,
+            GetHandle = function(self) return self.handle end,
+        })
     end
-    assert(not startup:find("!give", 1, true) and not startup:find(("A"):rep(32), 1, true))
-    if mailbox then
-        assert(startup:find("mailbox.polled", 1, true))
-        assert(read("status.json"):find('"online":true', 1, true))
-        assert(not startup:find(("f"):rep(64), 1, true))
-    end
-    if not fault then
-        assert(startup:find("owned.ready", 1, true) and not startup:find(".failed", 1, true), startup)
-    end
+    return mock({
+        ID = {ID=guid(n)}, SlotArray = {GetArrayNum=function() return n end},
+        Get = function(_, i) return slots[i+1] end,
+        FindEmptySlot = function()
+            for _, slot in ipairs(slots) do if slot:IsEmpty() then return slot end end
+        end,
+    })
 end
-print(mode .. " full chat bootstrap passed" .. (fault and " with " .. fault or ""))
+local behavior, calls, recipient = "box", 0
+local function setup(player)
+    local state = player.PlayerState
+    local party, box = storage(2), storage(5)
+    local store = mock({TargetContainer=box, OwnerPlayerUId=state.PlayerUId})
+    state.GetPalStorage = function() return store end
+    state.GetPalPlayerOtomoData = function() return mock({OtomoCharacterContainerId=party.ID}) end
+    state.RequestSpawnMonsterForPlayer = function(self, id, quantity, level)
+        calls, recipient = calls+1, self
+        assert(quantity == 1)
+        if behavior == "noop" then return end
+        local instance = {InstanceId=guid(calls)}
+        local save = {OwnerPlayerUId=behavior == "wrong" and guid(42) or self.PlayerUId,
+            CharacterID=text(id), Level=level, IsPlayer=false}
+        local parameter = mock({IndividualId=instance, SaveParameter=save})
+        local slot = (behavior == "party" and party or box):FindEmptySlot()
+        slot.handle = mock({ID=instance, TryGetIndividualParameter=function() return parameter end})
+    end
+    state.party = party
+    return box
+end
+local box = setup(owner)
+setup(guest)
+util.GetCharacterContainerManager = function(_, state)
+    return mock({GetContainer=function(_, id) assert(id == state.party.ID); return state.party end})
+end
+local command = "!pal.give @me SheepBall 50"
+assert(chat(guest, command):find("not allowed"))
+for _, args in ipairs({"@Missing SheepBall 50", "@me SheepBall 0", "@me SheepBall 101",
+    "@me SheepBall 1.2", "@me SheepBall 5 1", "@me FakeID 50", "@me BOSS_SheepBall 50"}) do
+    chat(owner, "!pal.give " .. args)
+end
+assert(calls == 0)
+box:Get(0).locked = true
+assert(chat(owner, command):find("unlocked") and calls == 0)
+box:Get(0).locked = false
+assert(chat(owner, command):find("Owned Pal verified") and calls == 1 and recipient == owner.PlayerState)
+behavior = "party"
+assert(chat(owner, "!pal.give @Guest SheepBall 50"):find("Owned Pal verified"))
+assert(calls == 2 and recipient == guest.PlayerState)
+assert(chat(owner, "!pal.give target=" .. ("B"):rep(32) .. " SheepBall 50"):find("Owned Pal verified"))
+assert(calls == 3 and recipient == guest.PlayerState)
+owner.PlayerState.PlayerNamePrivate = text("Guest")
+assert(chat(owner, "!pal.give @Guest SheepBall 50"):find("unique online") and calls == 3)
+owner.PlayerState.PlayerNamePrivate = text("Owner")
+behavior = "noop"
+assert(chat(owner, "!pal.give SheepBall 50"):find("unconfirmed") and calls == 4)
+behavior = "wrong"
+assert(chat(owner, command):find("unconfirmed") and calls == 5)
+box.FindEmptySlot = function() return nil end
+assert(chat(owner, command):find("unlocked") and calls == 5)
+assert(#spawns == 1, "Unexpected wild spawn")
+print("PalGift ownership, capacity, target, denial and no-retry checks passed")

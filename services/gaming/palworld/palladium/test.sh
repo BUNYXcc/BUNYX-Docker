@@ -25,4 +25,8 @@ fi
 export PALWORLD_PALLADIUM_ADMINS=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 source ./palladium.sh
 lua5.4 "$here/test.lua"
-PALTOOLS_BRIDGE= lua5.4 "$here/../paltools/test-bootstrap.lua" baseline
+mode=${2:-baseline}
+if [[ $mode == give ]]; then
+  grep -qx 'allow = palgift.give' ue4ss/Mods/Palladium/mods/Palladium/permissions.config
+fi
+lua5.4 "$here/test-bootstrap.lua" "$mode"

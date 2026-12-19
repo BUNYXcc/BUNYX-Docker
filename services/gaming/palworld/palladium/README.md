@@ -1,6 +1,6 @@
 # Palladium administration baseline
 
-**Owner-confirmed on BUNYX-01** — Linux v1.1.0.106683 build 27199143, GH1, Palladium 4.27.6, unmodified Xbox gameplay over NetBird UDP, PlayerUId authorization, `!help`, `!give @me Wood 1000`, `!pal.spawn @me SheepBall 50` and `!xp @me 1000`. Keep this build available as the preferred fallback for [PalTools](../paltools/README.md). The original permissions, two-second throttle and XP ceiling described here apply to this target only.
+**Owner-confirmed on BUNYX-01** — Linux v1.1.0.106683 build 27199143, GH1, Palladium 4.27.6, unmodified Xbox gameplay over NetBird UDP, PlayerUId authorization, `!help`, `!give @me Wood 1000`, `!pal.spawn @me SheepBall 50` and `!xp @me 1000`. Keep this build as the fallback for the [one-command extension](give/README.md). Both use the same dispatcher, administrator IDs, two-second throttle and XP ceiling.
 
 For fresh verification use the [isolated trial procedure](../troubleshooting/README.md) with an unmodified Xbox client and a disposable copy of the world. Keep the known-good GH1 loader-only configuration available for rollback. Do not load dkoz AdminCommands alongside Palladium.
 

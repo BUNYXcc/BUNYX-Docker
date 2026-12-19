@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert env["CROSSPLAY_PLATFORMS"] == "(Steam,Xbox,PS5,Mac)"
     assert env["RCON_ENABLED"] == "False" and env["IS_PVP"] == "False"
     assert env["AUTO_UPDATE_ENABLED"] == env["UPDATE_ON_BOOT"] == "false"
-    for mode in ("loader", "admin", "palladium", "paltools"):
+    for mode in ("loader", "admin", "palladium", "palladium-give"):
         custom = render("app.yaml", PALWORLD_MODE=mode, PALWORLD_MEMORY="14g", **credentials)
         assert custom["build"]["target"] == mode
         assert int(custom["mem_limit"]) == int(custom["memswap_limit"]) == 14 * 2**30
@@ -57,18 +57,18 @@ with tempfile.TemporaryDirectory() as folder:
     assert public["environment"]["SERVER_PASSWORD"] == ""
     assert public["environment"]["ADMIN_PASSWORD"] == "dummy-admin"
     assert public["ports"] == service["ports"]
-    for mode in ("loader", "admin", "palladium", "paltools"):
+    for mode in ("loader", "admin", "palladium", "palladium-give"):
         trial = render("app.yaml", "overrides/trial.yaml", **credentials,
                        PALWORLD_MODE=mode, PALWORLD_TRIAL_NETWORK="existing-private-bridge",
-                       PALWORLD_TRIAL_GAMEDATA="true" if mode == "paltools" else "false",
+                       PALWORLD_TRIAL_IMAGE="bunyx-palladium-give:local" if mode == "palladium-give" else "",
                        PALWORLD_TRIAL_VOLUME="palworld-check", PALWORLD_TRIAL_PATH=folder)
         assert trial["build"]["args"]["VERSION"] == "v2.8.2-linux" and trial["build"]["target"] == mode
         assert trial["restart"] == "no" and not trial.get("ports")
-        assert trial["image"] == "bunyx-palworld-trial:local"
+        assert trial["image"] == ("bunyx-palladium-give:local" if mode == "palladium-give" else "bunyx-palworld-trial:local")
         assert [(v["source"], v["target"]) for v in trial["volumes"]] == [("palworld-trial", "/palworld")]
         assert trial["environment"]["MOD_UPDATE_ON_BOOT"] == "false"
         assert trial["environment"]["LOG_FILTER_ENABLED"] == "false"
-        assert trial["environment"]["ENABLE_GAMEDATA_API"] == ("true" if mode == "paltools" else "false")
+        assert trial["environment"]["ENABLE_GAMEDATA_API"] == "false"
         assert "PALTOOLS_TRIAL" not in trial["environment"]
         for key in ("cpus", "mem_limit", "memswap_limit", "mem_reservation"):
             assert service[key] == trial[key]
@@ -91,6 +91,9 @@ with tempfile.TemporaryDirectory() as folder:
     fake.write_text('''#!/bin/bash
 case "$*" in
   "container inspect palworld-trial"|"volume inspect palworld-test-synthetic") exit 1 ;;
+  "container inspect palworld-palladium-hold") test -n "$HELD" ;;
+  "inspect "*Mounts*palworld-palladium-hold) echo held ;;
+  "volume inspect "*held) echo "$HELD" ;;
   "inspect "*Status*) echo "$STATE" ;;
   "inspect "*Mounts*) echo original ;;
   "volume inspect "*) echo "$LIVE" ;;
@@ -103,7 +106,7 @@ case "$*" in
   "run --rm "*) exit "$CHECK" ;;
   "compose "*run*)
     echo "$PALWORLD_TRIAL_NETWORK $PALWORLD_MEMORY $PALWORLD_RESERVATION $PALWORLD_CPUS" > started
-    echo "$*" >> started ;;
+    echo "$PALWORLD_TRIAL_IMAGE $*" >> started ;;
   *) exit 1 ;;
 esac
 ''')
@@ -111,7 +114,7 @@ esac
     game = "8211/udp|100.100.2.3|8212"
     ports = game + "\n27016/udp|192.168.1.2|27018"
 
-    def launch(mode="paltools", accept=False, **overrides):
+    def launch(mode="palladium-give", accept=False, **overrides):
         started = root / "started"
         started.unlink(missing_ok=True)
         env = dict(PATH=folder, STATE="exited", LIVE=str(live), BRIDGE="private-net", CHECK="0", BINDINGS=ports)
@@ -124,7 +127,7 @@ esac
             command = started.read_text()
             assert command.startswith("private-net 8g 4g 3\n")
             assert "--service-ports" not in command
-            assert ("-e PALTOOLS_TRIAL=true" in command) == (mode == "paltools")
+            assert ("bunyx-palladium-give:local" in command) == (mode == "palladium-give")
             return command
 
     assert "--publish 192.168.1.2:27018:27016/udp" in launch(accept=True)
@@ -133,6 +136,8 @@ esac
     launch("palladium", accept=True, BINDINGS="8211/udp||8212")
     launch(STATE="running")
     launch(LIVE=str(server))
+    launch(HELD=str(server))
+    launch(HELD=str(live), accept=True)
     saved = server / "Pal/Saved"
     link = saved / "shared"
     link.symlink_to(live)

@@ -2,7 +2,7 @@
 
 Host four players on a native Linux x86-64 dedicated server. The default is **listed and password protected** so Xbox players can find it. No client downloads beyond the unmodified game are required. Start with vanilla. The optional Linux mod path is experimental.
 
-**BUNYX-01** — Prefer [Palladium 4.27.6 with GH1](palladium/README.md) over dkoz AdminCommands, which stalled UDP. The owner confirmed native Linux 1.1.0.106683 (27199143), Xbox gameplay through NetBird, PlayerUId authorization, item grants, wild spawning and XP. Keep that deployment intact. The [BUNYX PalTools trial and rollback guide](paltools/README.md) covers new commands, the [offline dashboard](paltools/web/index.html) and the optional [private owner interface](paltools/deploy/README.md). Only use a disposable world for PalTools. See the [loader investigation](troubleshooting/README.md) for the earlier crashes.
+**BUNYX-01** — Prefer [Palladium 4.27.6 with GH1](palladium/README.md) over dkoz AdminCommands, which stalled UDP. The owner confirmed native Linux 1.1.0.106683 (27199143), Xbox gameplay through NetBird, PlayerUId authorization, item grants, wild spawning and XP. Keep that deployment intact. The optional [palladium-give trial](palladium/give/README.md) adds only `!pal.give`. Its owned grant still needs live verification. See the [loader investigation](troubleshooting/README.md) for the earlier crashes.
 
 ## Founder deployment checklist
 
@@ -11,12 +11,12 @@ Host four players on a native Linux x86-64 dedicated server. The default is **li
 - [ ] Start vanilla and confirm the Steam installation, world creation, save and restart. Check actual limits and watch memory through a busy session.
 - [ ] Use the existing NetBird UDP ingress. From outside the LAN verify Xbox discovery, wrong-password rejection, successful join, simultaneous Steam join and persistence after reconnect. Verify both admin TCP ports are unreachable.
 - [ ] Restore an offline backup on isolated storage. Record the image ID, game build, settings and working client versions.
-- [ ] Preserve the confirmed Palladium container and private configuration. Complete the [PalTools acceptance checklist](paltools/README.md#founder-acceptance-checklist) on a separate copy before considering promotion.
+- [ ] Preserve the confirmed Palladium container and private configuration. Complete the [owned Pal acceptance checklist](palladium/give/README.md#xbox-acceptance) on the existing isolated world before considering promotion.
 - [ ] Confirm the intended audience before opening admission. Leave the public override off for private play.
 
 ## Prepare the module
 
-Run these commands from `services/gaming/palworld/` on the Docker host. On BUNYX-01 use the actual Debian data directory and existing service account IDs. The example path is for new installations only. Follow the [private dashboard runbook](paltools/deploy/README.md) for the existing installation. Only give the service its own directory. The image changes ownership recursively.
+Run these commands from `services/gaming/palworld/` on the Docker host. On BUNYX-01 use the actual Debian data directory and existing service account IDs. The example path is for new installations only. Follow the [isolated test runbook](palladium/give/README.md) for the existing installation. Only give the service its own directory. The image changes ownership recursively.
 
 ```bash
 umask 077
