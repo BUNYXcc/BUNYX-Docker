@@ -180,8 +180,34 @@ setup(guest)
 util.GetCharacterContainerManager = function(_, state)
     return mock({GetContainer=function(_, id) assert(id == state.party.ID); return state.party end})
 end
+local function trace(file)
+    local f = assert(io.open(os.getenv("PAL_ROOT") .. "/logs/" .. file .. ".log"))
+    local data = f:read("a")
+    f:close()
+    return data
+end
+local stage = os.getenv("PALGIFT_TRACE") or "off"
+if os.getenv("PALGIFT_TRACE") then
+    assert(trace("xp"):match("command.authorized.*game.enter.*before GiveExpToAroundPlayerCharacter.*after GiveExpToAroundPlayerCharacter.*after reply"))
+end
 local command = "!pal.give @me SheepBall 50"
 assert(chat(guest, command):find("not allowed"))
+assert(not trace("palgift"):find("command.enter", 1, true))
+if stage ~= "request" then
+    local response = chat(owner, command)
+    local markers = trace("palgift")
+    local boundary = {
+        player = {"after recipient", "before inventory"},
+        capacity = {"after capacity", "before StaticFindObject"},
+        inventory = {"after inventory", "before read.RequestSpawnMonsterForPlayer"},
+        fname = {"after FName", "before call.RequestSpawnMonsterForPlayer"},
+    }
+    local limit = boundary[stage] or {"command.disabled", "before queue"}
+    assert(response:find(boundary[stage] and "Diagnostic stop" or "disabled"), response)
+    assert(calls == 0 and markers:find(limit[1], 1, true) and not markers:find(limit[2], 1, true))
+    print("PalGift stop passed", stage)
+    return
+end
 for _, args in ipairs({"@Missing SheepBall 50", "@me SheepBall 0", "@me SheepBall 101",
     "@me SheepBall 1.2", "@me SheepBall 5 1", "@me FakeID 50", "@me BOSS_SheepBall 50"}) do
     chat(owner, "!pal.give " .. args)
@@ -191,6 +217,9 @@ box:Get(0).locked = true
 assert(chat(owner, command):find("unlocked") and calls == 0)
 box:Get(0).locked = false
 assert(chat(owner, command):find("Owned Pal verified") and calls == 1 and recipient == owner.PlayerState)
+local markers = trace("palgift")
+assert(markers:match("before call.GetPalStorage.*after call.GetPalStorage.*after capacity.*after call.GetContainer"))
+assert(markers:match("before FName.*after FName.*before call.RequestSpawnMonsterForPlayer.*after call.RequestSpawnMonsterForPlayer.*before ownership.*after ownership.*ownership.match"))
 behavior = "party"
 assert(chat(owner, "!pal.give @Guest SheepBall 50"):find("Owned Pal verified"))
 assert(calls == 2 and recipient == guest.PlayerState)

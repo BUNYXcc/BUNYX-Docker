@@ -1,24 +1,106 @@
-# One owned Pal grant on the isolated BUNYX-01 world
+# PalGift and XP incident · BUNYX-01
 
-**Keep the working `palladium` fallback.** The owner verified GH1, Palladium 4.27.6, Xbox play, help, item grants, wild spawns and XP on Linux build 27199143. The separate `palladium-give` target adds one sibling module and the deny-by-default `palgift.give` node for the same allowlisted IDs. The new grant has passed offline simulation only. No further commands until live Xbox acceptance.
+**Stop owned grants.** The 8869e8a Xbox test disconnected the player and terminated the dedicated server. Preserve the failed container, matching executable, crash reports and known-good Palladium fallback. The trial now disables PalGift by default. No replacement ownership path is claimed. The later XP test showed an explicit `/AdminPassword` prompt with no XP increase beforehand. Do not enter a password to troubleshoot or elevate anyone.
 
-| Input | Effect to verify |
+## What the crash establishes
+
+Linux Palworld 1.1.0.106683, Steam build 27199143, GH1, Palladium 4.27.6. Docker recorded exit 0 and OOMKilled=false. GH1 recorded SIGSEGV, RIP 0x7ab9aec, fault 0x1675a3600, RDI 0x7ffe9781c28e, RSI 0x878838, RDX 5 and RAX 0x37. [GH1's handler](https://github.com/CptCappi/ue4ss-linux-palworld/blob/9b25d9f68c5c927d5ca6cd5dec951fa006a31b3f/UE4SS/src/main_linux.cpp#L113-L150) reports active recovery buffers. All four flags were zero, so it restores default handling and re-raises. The container exit status does not prove a clean game exit.
+
+The entire 25-byte log was `1797658276 module.loaded` plus newline. The old module wrote only on load and caught Lua errors. It had no entry or success markers. This cannot establish whether dispatch, storage inspection, the RPC or verification ran. Lua protected calls cannot catch a native memory fault. The registers are from the faulting instruction, not necessarily the argument registers at function entry.
+
+### Read-only evidence first
+
+No systemd core was found. All six Unreal reports predate the test (latest 2026-12-18 20:27:06 MST). Their CallStack fields are empty. Exclude their historical PCallStack frames. Do this before any restart or build. Use Bash on Debian with the actual stopped container name. Keep private artifacts outside Git. Compare the timestamp and PID with the crash, never assume the newest report matches.
+
+```bash
+set -euo pipefail
+umask 077
+failed=palworld-trial
+test "$(docker inspect -f '{{.State.Status}}' "$failed")" = exited
+evidence=$(mktemp -d)
+echo "$evidence"
+docker inspect -f '{{.Id}} {{.Image}} {{.State.FinishedAt}} {{.State.ExitCode}} {{.State.OOMKilled}}' "$failed"
+wd=$(docker inspect -f '{{.Config.WorkingDir}}' "$failed")
+test -n "$wd"
+docker cp "$failed:$wd/palladium-private/logs" "$evidence/logs"
+docker logs --timestamps "$failed" > "$evidence/container.log" 2>&1
+vol=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/palworld"}}{{.Name}}{{end}}{{end}}' "$failed")
+server=$(realpath -e "$(docker volume inspect -f '{{.Options.device}}' "$vol")")
+find "$server/Pal/Saved" -type f \( -iname '*crash*xml' -o -iname '*.dmp' -o -iname '*.log' \) -printf '%TY-%Tm-%Td %TH:%TM %p\n'
+find "$server/Pal/Binaries/Linux" -maxdepth 1 -type f -name 'PalServer*' -exec sha256sum {} +
+```
+
+Skip the following XML step unless a new, matching report is found. Copy the matching report directory privately. Extract only the stack fields for local review. Do not share raw XML, logs, dumps, credentials, command lines, environment, names or IDs.
+
+```bash
+read -r -p 'Matching Unreal crash XML path: ' xml
+cp -a "$(dirname "$xml")" "$evidence/crash"
+python3 - "$xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+for node in ET.parse(sys.argv[1]).iter():
+    if node.tag.split('}')[-1].casefold() in ('callstack','pcallstack','portablecallstack'):
+        print(node.tag, node.text or '')
+PY
+read -r -p 'Exact failed executable path: ' exe
+echo "1edd65d584300e0b57005d2191e875d7cb6d9e6db387b37093b0d6556c3b94e0  $exe" | sha256sum -c -
+readelf -n "$exe" | grep -i 'Build ID: bbde46103d81d5b3'
+readelf -h "$exe" | grep Type
+readelf -lW "$exe" | grep LOAD
+```
+
+Match the faulting thread and module to the reported runtime address range. Use the matching ELF virtual address, not a file offset. For a fixed EXEC with RIP inside an executable LOAD and zero load bias use the following. For DYN, compute the load bias from the crash mapping and the aligned LOAD virtual address at the corresponding file offset. Subtract that bias from runtime RIP. If the crash report gives an offset, reconcile its module base first. Stop if mappings are unknown or the fault belongs to a different binary.
+
+```bash
+pc=0x7ab9aec  # only after confirming zero bias, otherwise use the adjusted PC
+addr2line -f -C -i -e "$exe" "$pc"
+objdump -dC --start-address="$pc" --stop-address=$((pc+64)) "$exe"
+readelf -wf "$exe" | grep -i ' FDE .*pc=' > "$evidence/functions.txt"
+```
+
+On stripped x86-64, use a covering .eh_frame FDE range if present and disassemble from its start to recover preceding instructions on real instruction boundaries. Match the effective memory operand to the fault address using available registers. A function range alone cannot name a UFunction. Seek matching build-ID debug symbols and caller frames. No matching ELF or live trace was available in cloud validation.
+
+## Native path under investigation
+
+- [GH1 scheduling](https://github.com/CptCappi/ue4ss-linux-palworld/blob/9b25d9f68c5c927d5ca6cd5dec951fa006a31b3f/UE4SS/src/Mod/LuaMod.cpp#L4505-L4588) enqueues via EngineTick or ProcessEvent. Queue return does not establish callback execution. The timer schedules a second callback. Only plain Lua IDs and values cross that boundary. Re-resolve the player each time.
+- [UObject IsValid](https://github.com/CptCappi/ue4ss-linux-palworld/blob/9b25d9f68c5c927d5ca6cd5dec951fa006a31b3f/UE4SS/include/LuaType/LuaUObject.hpp#L794-L807) checks pointer, object map and reachability. This itself touches native state and cannot prove a nested struct, array, class or method layout. Player lookup resembles working XP. Storage, FindEmptySlot, party container and indexed slot traversal add distinct failure points. [GetContainer argument copying](https://github.com/CptCappi/ue4ss-linux-palworld/blob/9b25d9f68c5c927d5ca6cd5dec951fa006a31b3f/UE4SS/src/LuaType/LuaUObject.cpp#L778-L806) can call CopyCompleteValue before the spawn request.
+- The [SDK](https://github.com/skript023/Palworld-SDK/blob/16063fcf300da6cfc1e52c7555819382915229e9/SDK/Pal_classes.hpp) declares a void RequestSpawnMonsterForPlayer with const FName reference, count and level. [FName(string)](https://github.com/CptCappi/ue4ss-linux-palworld/blob/9b25d9f68c5c927d5ca6cd5dec951fa006a31b3f/UE4SS/src/LuaType/LuaFName.cpp#L50-L97) defaults to FNAME_Add. [GH1](https://github.com/CptCappi/ue4ss-linux-palworld/blob/9b25d9f68c5c927d5ca6cd5dec951fa006a31b3f/UE4SS/src/LuaType/LuaUObject.cpp#L157-L278) walks reflected parameters, handles non-const out parameters specially and writes by offset. [NameProperty](https://github.com/CptCappi/ue4ss-linux-palworld/blob/9b25d9f68c5c927d5ca6cd5dec951fa006a31b3f/UE4SS/src/LuaType/LuaUObject.cpp#L1672-L1694) copies the local FName value. No raw reference pointer is supplied by Lua. The actual Linux property flags, sizes, offsets and authority requirements remain unverified. The call marker covers conversion, ProcessEvent and return processing. Native frames are needed to distinguish them. A returned void request does not prove delivery.
+- No supported direct grant was found in pinned Palladium. PalCaptureSuccess expects live player and monster actors. Debug_CaptureNewMonster_ToServer is a debug RPC. Neither declaration establishes safe ownership, replication or persistence. Palladium's main.lua also warns against capture-event hooks on dedicated servers. The existing wild spawn and normal in-game sphere capture remain separate actions. No automatic capture, alternative RPC, retry or slot manipulation was added.
+
+## XP authentication investigation
+
+The XP files at a0f5250 and 8869e8a and the extracted baseline and give modules all hash to SHA256 `fb89870ecbc842b9c3daa87a207b1163ad65c3f7f4cbb9ef37bd1ce2af3ba394`. The added allowlist entry does not change the XP node. [Palladium chat](https://github.com/argseby/Palladium/blob/2cdd24f8f0cfdd20f69f7cab873bb2f0e873d892/mods/Palladium/Scripts/framework.lua#L1279-L1333) resolves the sender and bunyx.xp before calling the handler. Its denial says “You are not allowed to use that.” EnterChat_Receive observes chat and publishes an event. It does not suppress the game's own processing. The Lua path contains no slash-command forwarding, password request or native login. The existing handler uses PalUtility.GiveExpToAroundPlayerCharacter(world, location, 100.0, amount, true), then player.message through SendSystemToPlayerChat. The SDK has no explicit admin argument here. That cannot exclude an internal check, a parallel native chat handler or another source of the prompt.
+
+With PalGift off, use a fresh ordinary Xbox session for the allowlisted owner, away from others. Record XP, party, server time and exact prompt timing. Check !help first. Wait over two seconds. Enter only `!xp @me 1000` once in normal chat. Stop on a prompt. Never type credentials. Correlate private bridge-events.jsonl player.chat, logs/xp.log, game logs and visible effects. Compare against the original fallback only during a separately approved isolated test with the same build and no prior native login.
+
+| Last evidence | Interpretation |
 | --- | --- |
-| `!help` | Existing permission-filtered list includes the new command for admins. |
-| `!give @me Wood 1000` | Original item grant |
-| `!pal.spawn @me SheepBall 50` | Original wild Lamball |
-| `!xp @me 1000` | Original proximity-checked XP request |
-| `!pal.give @me SheepBall 50` | Request one owned level 50 Lamball, then verify a new party or personal Palbox entry. |
+| No player.chat | Check input route, hook readiness and game handling before attributing this to Lua. |
+| Chat but no command.authorized | Check throttling, parsed target, effective sender and node, module registration and log writability. |
+| command.authorized but no game.enter | Check validation and queue delivery. |
+| game.enter without before GiveExpToAroundPlayerCharacter | Check active recipient, proximity, utility and world. |
+| before without after, or award.error | Investigate native call or Lua exception using matching timestamps. |
+| after plus before/after reply | Request returned and feedback was submitted. Neither proves an XP change or excludes asynchronous native processing. |
 
-Use `!pal.give SheepBall 50` for yourself, `!pal.give @Alex NegativeKoala 5` for a unique online name or `!pal.give target=PLAYERUID SheepBall 50` with a verified 32-hex ID. Use the exact species ID from [Palladium's pinned manifest](https://github.com/argseby/Palladium/blob/2cdd24f8f0cfdd20f69f7cab873bb2f0e873d892/mods/Palladium/Scripts/generated/capabilities.lua). Named encounters and special variants such as bosses and quest NPCs are excluded. Inputs accept 1–100, matching the manifest. The server may enforce a lower cap.
+No native administrator requirement has been established. Never change AdminPassword, loosen permissions or auto-authenticate to make this test pass.
 
-The [module](../../config/pal-give.lua) uses the [SDK-declared server request](https://github.com/skript023/Palworld-SDK/blob/16063fcf300da6cfc1e52c7555819382915229e9/SDK/Pal_functions.cpp) `APalPlayerState::RequestSpawnMonsterForPlayer(CharacterID, 1, Level)`. The signature does not establish whether the shipping server honors it. The command requires a free unlocked personal Palbox slot even if the party has room. It takes a party and box snapshot, requests once and reads both again after 1.5 seconds. Only one new unique instance with matching owner, species and level and no missing prior entries can confirm success. No wild spawn, manual capture, slot writes or automatic retry. Avoid other captures, trades and party changes during the check. A concurrent matching acquisition can confuse attribution. Late delivery, unsupported reflection or a disconnect can leave the outcome uncertain. **Inspect both inventories before any repeat.**
+## Optional isolated diagnostics only
 
-The original dispatcher, `main.lua`, permission resolver, AdminCommands and Bunyx XP stay intact. The failed `cf71046` trial stopped before bridge readiness in an offline reproduction of GH1's extra `dofile` return value. This module loads via the stock module list, uses the already required capabilities table and never calls `dofile`. The [archived PalTools branch](https://github.com/BUNYXcc/BUNYX-Docker/tree/archive/paltools-gh1) retains the [diagnosis and fix](https://github.com/BUNYXcc/BUNYX-Docker/blob/86cad5fb0f2fc75402a4b0d34e726997f8b57aa3/services/gaming/palworld/paltools/bootstrap/README.md). No dashboard, mailbox, API setup or additional network is required.
+First exhaust the stopped evidence. Do not restart the failed image. Only after separate approval, choose a **single** stage on a disposable, backed-up isolated world. No stage is safe for production. Even reads can fault and flushing every slot can stall a tick. Use one tester, one request, no concurrent inventory activity. Keep the preserved fallback, original world and historical evidence untouched.
+
+| PALGIFT_TRACE | Last operation permitted |
+| --- | --- |
+| off (default) | XP diagnostics only. Valid PalGift inputs return disabled before player lookup. |
+| player | Resolve player, controller and pawn |
+| capacity | Check personal storage owner, box and free unlocked slot |
+| inventory | Also read party and box slot snapshots |
+| fname | Also resolve the request method and construct FName, without calling the RPC |
+| request | Hazardous. Original one-shot request and delayed ownership verification. Do not enable while investigating earlier stages. Requires explicit separate approval and a disposable save. |
+
+In the new trial only, copy the private logs with the evidence commands above using its container name (omit the exited check for a live diagnostic). The logs survive process exit until container removal. Each PalGift operation flushes to the container file before and after. No fsync guarantee against power loss. Check command.enter, queue and game callback markers, read.KEY versus call.KEY, slot context, FName, delay, verification and reply. A missing after marker narrows the synchronous interval. A completed marker cannot rule out a later asynchronous fault. If only module.loaded appears, correlate bridge.ready, player.chat and framework dispatch before blaming the RPC. Stop on a crash, uncertain delivery or unexpected authorization. No automatic stage escalation.
 
 ## Prepare without downtime
 
-Run only during an approved test, in Bash on Debian from the updated `services/gaming/palworld`. Use the existing Docker context with permission to read the private lab and preserve ownership. This procedure expects the failed PalTools trial named `palworld-trial`, the working fallback stopped as `palworld-palladium-hold` and the original `palworld` stopped. Check names locally first. If they differ, identify the actual containers and their volumes before proceeding. Do not use the generic fresh-install or original-container rollback instructions here.
+Run only during an approved test, in Bash on Debian from the updated `services/gaming/palworld`. Use the existing Docker context with permission to read the private lab and preserve ownership. This procedure expects the failed 8869e8a PalGift trial named `palworld-trial`, the working fallback stopped as `palworld-palladium-hold` and the original `palworld` stopped. Check names locally first. If they differ, identify the actual containers and their volumes before proceeding. Do not use the generic fresh-install or original-container rollback instructions here.
 
 ```bash
 set -euo pipefail
@@ -28,7 +110,8 @@ hold=palworld-palladium-hold
 test "$(docker inspect -f '{{.State.Status}}' palworld)" = exited
 test "$(docker inspect -f '{{.State.Status}}' "$hold")" = exited
 test "$(docker inspect -f '{{.HostConfig.AutoRemove}}' palworld-trial)" = false
-! docker container inspect palworld-paltools-evidence >/dev/null 2>&1 || exit 1
+test "$(docker inspect -f '{{.State.Status}}' palworld-trial)" = exited
+! docker container inspect palworld-give-evidence >/dev/null 2>&1 || exit 1
 volume_of() {
   docker inspect -f '{{range .Mounts}}{{if eq .Destination "/palworld"}}{{.Name}}{{end}}{{end}}' "$1"
 }
@@ -61,28 +144,26 @@ sed -E '/^(PALTOOLS_|PALWORLD_TRIAL_|PALWORLD_PALLADIUM_ADMINS=)/d' "$lab/module
 docker inspect -f '{{range .Config.Env}}{{if eq (index (split . "=") 0) "PALWORLD_PALLADIUM_ADMINS"}}{{println .}}{{end}}{{end}}' "$hold" >> "$run/.env"
 grep -Eq '^PALWORLD_PALLADIUM_ADMINS=[[:xdigit:]]{32}(,[[:xdigit:]]{32})*$' "$run/.env"
 cd "$run"
+docker image tag "$(docker inspect -f '{{.Image}}' palworld-trial)" "bunyx-palladium-give:failed-$(basename "$run")"
 docker build --target palladium-give -t bunyx-palladium-give:local config
 docker run --rm -i --network none --user steam --entrypoint python3 bunyx-palladium-give:local - < config/check-loader.py
 ```
 
-Confirm the private environment still matches the trial passwords, Debian IDs and gameplay settings. Never paste it into logs. Ensure free space for a save archive, build layers and logs. No game installation copy is made. Ensure the old dashboard is offline and restrict gameplay to testers. If the failed trial is running, issue `/Save`, verify completion and disconnect before stopping it.
+Confirm the private environment still matches the trial passwords, Debian IDs and gameplay settings. Never paste it into logs. Ensure free space for a save archive, build layers and logs. No game installation copy is made. Restrict gameplay to testers. Do not continue if the failed trial is running.
 
 ## Reuse the isolated volume
 
 ```bash
 test "$(docker inspect -f '{{.Id}} {{.Image}}' palworld-trial)" = "$(cat "$run/failed.id")"
-if test "$(docker inspect -f '{{.State.Running}}' palworld-trial)" = true; then
-  docker stop -t 120 palworld-trial
-fi
 test "$(docker inspect -f '{{.State.Status}}' palworld-trial)" = exited
-docker rename palworld-trial palworld-paltools-evidence
-docker logs --tail 5000 palworld-paltools-evidence > "$run/failed.log" 2>&1
+docker rename palworld-trial palworld-give-evidence
+docker logs --tail 5000 palworld-give-evidence > "$run/failed.log" 2>&1
 tar -C "$server" -czf "$run/before-give.tar.gz" Pal/Saved
 tar -C "$server" -dzf "$run/before-give.tar.gz" Pal/Saved
-export COMPOSE_PROJECT_NAME=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' palworld-paltools-evidence)
+export COMPOSE_PROJECT_NAME=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' palworld-give-evidence)
 test -n "$COMPOSE_PROJECT_NAME"
 unset COMPOSE_REMOVE_ORPHANS
-bash trial.sh palladium-give "$lab"
+PALGIFT_TRACE=off bash trial.sh palladium-give "$lab"
 test "$(volume_of palworld-trial)" = "$(basename "$lab")"
 test "$(route_of palworld-trial)" = "$(cat "$run/route")"
 test "$(docker inspect -f '{{.Image}}' palworld-trial)" = "$(docker image inspect -f '{{.Id}}' bunyx-palladium-give:local)"
@@ -93,9 +174,9 @@ docker stats --no-stream palworld-trial
 
 Expect `8589934592 4294967296 8589934592 3000000000` and the same private UDP mappings. No other container may run against this test volume. The stopped evidence container retains its filesystem and refers to the reused world. The archive preserves its pre-test save. Never run Compose cleanup or orphan removal. Keep the original and fallback volumes separate.
 
-## Xbox acceptance
+## Diagnostic check
 
-After initialization, check the private markers. The module log indicates file execution. The command list and actual effects establish registration and delivery.
+After initialization, check the private markers. The module log indicates file execution. The launcher above selects XP diagnostics only. For an approved non-writing stage substitute its exact value for off at launch. Only in that stage enter `!pal.give @me SheepBall 50` once. Expect the diagnostic stop response and zero changes. Never reuse the crashed process.
 
 ```bash
 docker exec -u steam palworld-trial bash -ec '
@@ -106,10 +187,7 @@ docker exec -u steam palworld-trial bash -ec '
 '
 ```
 
-- [ ] Expect AdminCommands, Bunyx and PalGift. Test `!help` and the original three grants from an allowlisted ID. Wait at least two seconds between commands. Check actual effects and keep bystanders away from XP.
-- [ ] An ordinary Xbox player cannot grant to themselves or anyone else. Confirm no changes for bad IDs, missing or ambiguous recipients, locked/full storage and invalid levels.
-- [ ] Record party and box before the self grant. Require the verified reply, exactly one owned level 50 Lamball and no wild duplicate. Repeat for a second online recipient. Verify both inventories, summon, recall, save, reconnect and restart the trial. Check the same Pal persists once.
-- [ ] Check responsiveness, memory and UDP queues. Stop on a hang, unexpected delivery or uncertain result. Require recorded live Xbox success before any additional command.
+Do not resume acceptance until the fault is identified. A future fix still requires guest denial, full-box rejection, verified ownership and persistence through reconnect and restart, with no extra wild spawn. No other commands until then.
 
 ## Return to the known-good Palladium container
 
@@ -122,12 +200,14 @@ cd "${run:?Set the printed recovery path}"
 lab=$(dirname "$run")
 test "$(docker inspect -f '{{.State.Status}}' palworld)" = exited
 test "$(docker inspect -f '{{.Id}} {{.Image}}' palworld-palladium-hold)" = "$(cat fallback.id)"
-test "$(docker inspect -f '{{.Id}} {{.Image}}' palworld-paltools-evidence)" = "$(cat failed.id)"
-test "$(docker inspect -f '{{.State.Status}}' palworld-paltools-evidence)" = exited
+test "$(docker inspect -f '{{.Id}} {{.Image}}' palworld-give-evidence)" = "$(cat failed.id)"
+test "$(docker inspect -f '{{.State.Status}}' palworld-give-evidence)" = exited
 if docker container inspect palworld-trial >/dev/null 2>&1; then
   test "$(docker inspect -f '{{.Image}}' palworld-trial)" = "$(docker image inspect -f '{{.Id}}' bunyx-palladium-give:local)"
   test "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/palworld"}}{{.Name}}{{end}}{{end}}' palworld-trial)" = "$(basename "$lab")"
-  docker stop -t 120 palworld-trial
+  if test "$(docker inspect -f '{{.State.Running}}' palworld-trial)" = true; then
+    docker stop -t 120 palworld-trial
+  fi
   docker logs --tail 5000 palworld-trial > "$run/give.log" 2>&1
   docker rename palworld-trial "palworld-give-$(basename "$run")"
 fi
@@ -138,7 +218,7 @@ docker port palworld-trial
 docker stats --no-stream palworld-trial
 ```
 
-Confirm the fallback world, original four commands, backups and Xbox reconnection. Keep the old trial and evidence stopped. The original `palworld` stays stopped.
+Confirm the fallback world, backups and Xbox reconnection. Keep XP under review. Keep the old trial and evidence stopped. The original `palworld` stays stopped.
 
 ## Offline validation
 

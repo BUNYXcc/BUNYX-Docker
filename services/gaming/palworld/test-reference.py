@@ -71,12 +71,13 @@ def check(browser, width):
     assert output.inner_text() == "!pal.spawn @me SheepBall 50"
     panel.locator("select").select_option("!pal.give")
     assert panel.locator(".experimental").is_visible()
-    assert output.inner_text() == "!pal.give @me SheepBall 50"
+    assert not output.inner_text() and panel.locator(".primary").is_disabled()
+    panel.locator("select").select_option("!pal.spawn")
     panel.locator('[aria-label="Recipient"]').fill("@two names")
     assert panel.locator(".primary").is_disabled()
     panel.locator('[aria-label="Recipient"]').fill("@Alex")
     panel.locator(".primary").click()
-    assert page.evaluate("window.copied") == "!pal.give @Alex SheepBall 50"
+    assert page.evaluate("window.copied") == "!pal.spawn @Alex SheepBall 50"
     fits()
     tab("pals")
     search.fill("BOSS_SheepBall")
@@ -90,7 +91,7 @@ def check(browser, width):
     assert locate(".entry code").all_text_contents() == ["BOSS_SheepBall", "SheepBall", "Wood"]
     tab("commands")
     fits()
-    assert locate(".reference .badge").all_text_contents() == ["Xbox verified"] * 4 + ["Experimental"]
+    assert locate(".reference .badge").all_text_contents() == ["Xbox verified"] * 2 + ["XP under review", "Xbox verified", "Failed trial"]
     locate(".reference").filter(has_text="Grant XP").click()
     assert output.inner_text() == "!xp @me 1000"
     panel.locator("select").select_option("!help")

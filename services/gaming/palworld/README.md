@@ -2,7 +2,7 @@
 
 Host four players on a native Linux x86-64 dedicated server. The default is **listed and password protected** so Xbox players can find it. No client downloads beyond the unmodified game are required. Start with vanilla. The optional Linux mod path is experimental.
 
-**BUNYX-01** — Prefer [Palladium 4.27.6 with GH1](palladium/README.md) over dkoz AdminCommands, which stalled UDP. The owner confirmed native Linux 1.1.0.106683 (27199143), Xbox gameplay through NetBird, PlayerUId authorization, item grants, wild spawning and XP. Keep that deployment intact. The optional [palladium-give trial](palladium/give/README.md) adds only `!pal.give`. Its owned grant still needs live verification. See the [loader investigation](troubleshooting/README.md) for the earlier crashes.
+**BUNYX-01** — Prefer [Palladium 4.27.6 with GH1](palladium/README.md) over dkoz AdminCommands, which stalled UDP. The owner confirmed native Linux 1.1.0.106683 (27199143), Xbox gameplay through NetBird, PlayerUId authorization, item grants, wild spawning and XP. Keep that deployment intact. The optional [palladium-give trial](palladium/give/README.md) adds only `!pal.give`. **Xbox trial 8869e8a crashed on the owned grant. Keep it disabled.** XP also prompted for native authentication in a later test. See the trial notes before retesting. See the [loader investigation](troubleshooting/README.md) for the earlier crashes.
 
 [BUNYX PalTools static reference](reference/README.md) provides offline item and Pal search and generates text to paste into chat. It runs independently of the server.
 

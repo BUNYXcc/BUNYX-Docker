@@ -11,10 +11,10 @@ Choose **Commands** for the full list. Click an ID or **Copy command** to copy t
 | `!help` | Xbox verified | List available commands |
 | `!give @me Wood 1000` | Xbox verified | Give items |
 | `!pal.spawn @me SheepBall 50` | Xbox verified | Spawn a wild Lamball |
-| `!xp @me 1000` | Xbox verified | Request XP away from others. Check nearby players and party effects |
-| `!pal.give @me SheepBall 50` | Experimental, isolated world only | Request ownership with the separate palladium-give extension. Check free unlocked storage, ownership, reconnect and save persistence before retrying |
+| `!xp @me 1000` | Previously verified, under review | Stop on a native admin prompt. Check actual XP and party effects before retrying |
+| `!pal.give @me SheepBall 50` | Experimental, disabled | Failed Xbox trial at 8869e8a terminated the server. Do not run |
 
-The owner confirmed the first four examples with unmodified Xbox clients, GH1 and Palladium 4.27.6 on Linux build 27199143. The badge describes the command, not every ID, quantity or target. The generator limits items to 1–9,999, levels to 1–100 and XP to 1–100,000. Actual game limits may be lower. Special forms and unused records are included for reference. The ownership selector restricts grants to 322 ordinary IDs. Only the game can check permissions, storage and delivery.
+The owner confirmed the first four examples with unmodified Xbox clients, GH1 and Palladium 4.27.6 on Linux build 27199143. The badge describes the command, not every ID, quantity or target. The generator limits items to 1–9,999, levels to 1–100 and XP to 1–100,000. Actual game limits may be lower. Special forms and unused records are included for reference. The catalogue identifies 322 ordinary candidates. Owned command generation is disabled. Only the game can check permissions, storage and delivery.
 
 ## Hosting
 

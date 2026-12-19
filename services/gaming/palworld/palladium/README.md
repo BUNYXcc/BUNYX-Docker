@@ -6,6 +6,8 @@ For fresh verification use the [isolated trial procedure](../troubleshooting/REA
 
 The [Unraid report](https://github.com/BlackBookOfficial/ue4ss-linux-palworld/issues/20#issuecomment-7857219153) came from a tester of the GH1 developer's build. The tester reported Palladium 4.27.6, its AdminCommands module and a successful LAN `!help` response. The report does not identify the module revision or establish Xbox access, grants or long-term stability. This trial pairs [Palladium 4.27.6](https://github.com/argseby/Palladium/tree/2cdd24f8f0cfdd20f69f7cab873bb2f0e873d892/mods/Palladium) with the [AdminCommands 1.0.1 example](https://github.com/argseby/Palladium/blob/2cdd24f8f0cfdd20f69f7cab873bb2f0e873d892/examples/lua/AdminCommands/mod.lua) at the same commit and a local XP command.
 
+**Later Xbox trial** — The owned grant crashed the process and XP prompted for native admin authentication. Keep the fallback. Do not enter credentials to troubleshoot. See [diagnostics](give/README.md).
+
 ## Authorize only trusted players
 
 With the intended admin online in a working loader-only trial, query the private REST endpoint through the container. Use the original container name `palworld` instead if the player is connected there. Run this on the Docker host and keep the output private.

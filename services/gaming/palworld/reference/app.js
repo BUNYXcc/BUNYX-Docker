@@ -5,9 +5,9 @@ const data = window.PT_DATA;
 const commands = {
     '!give': ['Give item', 'items', 'Quantity', 9999, 1000, 'Grants items to the chosen player. Check inventory space first.'],
     '!pal.spawn': ['Spawn wild Pal', 'pals', 'Level', 100, 50, 'Spawns a wild Pal near the player. It remains unowned.'],
-    '!xp': ['Grant XP', null, 'XP amount', 100000, 1000, 'Uses a radius around the recipient. Move away from other players first.'],
+    '!xp': ['Grant XP', null, 'XP amount', 100000, 1000, 'Previously verified. A later Xbox trial prompted for native admin authentication. Stop if prompted. Check XP before retrying. Keep other players away.'],
     '!help': ['Show help', null, null, 0, 0, 'Lists commands available to the person entering it.'],
-    '!pal.give': ['Grant owned Pal', 'pals', 'Level', 100, 50, 'Requires palladium-give and a free unlocked Palbox slot. Xbox delivery is unverified. Check ownership before any repeat.']
+    '!pal.give': ['Grant owned Pal', 'pals', 'Level', 100, 50, 'Xbox trial crashed the server. Keep the working Palladium fallback.']
 };
 const featured = {
     items: ['Wood','Stone','Pal_crystal_S','PalSphere','Money','Berries','CopperOre','Arrow','CopperIngot','Milk','Quartz','Egg','Sulfur','PalSphere_Mega','Coal','PalCrystal_Ex'],
@@ -49,7 +49,7 @@ const pageSize=24, narrow=matchMedia('(max-width: 880px)');
 let view='items', action='!give', target='@me', page=0, query='', category='', work='', sort='', timer;
 const amounts=Object.fromEntries(Object.entries(commands).map(([k,v])=>[k,v[4]]));
 const btn = (label,fn,cls='',...content)=>el('button',{class:cls,'aria-label':label,title:label,onclick:fn},...content);
-const tag = name => el('span',{class:'badge '+(name==='!pal.give'?'experimental':'')},name==='!pal.give'?'Experimental':'Xbox verified');
+const tag = name => el('span',{class:'badge '+(['!pal.give','!xp'].includes(name)?'experimental':'')},name==='!pal.give'?'Failed trial':name==='!xp'?'XP under review':'Xbox verified');
 const number = n => n.toLocaleString('en-US');
 const keyName = d => d.name || d.id;
 const sheet = $('#sheet'), toast = $('#toast');
@@ -131,7 +131,7 @@ function build(open=false) {
     },'primary',icon('copy'),'Copy command');
     const generate=()=>{
         let reason='';
-        if (action==='!pal.give' && !d.eligible) reason='Choose an ordinary Pal for ownership.';
+        if (action==='!pal.give') reason='Disabled after a server crash.';
         else if (label && !/^@[^@\s=\[\]\x00-\x1f]+$/u.test(target)) reason='Use @me or a single online @Name.';
         else if (label && (!/^[1-9]\d*$/.test(quantity.value) || Number(quantity.value)>max))
             reason='Enter a whole number from 1 to '+number(max)+'.';
@@ -202,7 +202,7 @@ function navigate(next,keep=false) {
     document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
     $('h1').textContent=({items:'Item catalogue',pals:'Pal catalogue',commands:'Command reference'})[view]||labels[view];
     $('#summary').textContent=({items:'Browse items and build chat commands.',pals:'Find species by name, ID or work suitability.',
-        commands:'Four verified commands and one experimental grant.',favorites:'Starred items and Pals saved in this browser.',recent:'Your last 24 selections on this device.'})[view];
+        commands:'Three verified commands, XP under review and one disabled grant.',favorites:'Starred items and Pals saved in this browser.',recent:'Your last 24 selections on this device.'})[view];
     const filters=$('#filters');
     filters.replaceChildren();
     if (view!=='commands') {

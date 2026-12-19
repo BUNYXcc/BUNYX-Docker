@@ -29,4 +29,13 @@ mode=${2:-baseline}
 if [[ $mode == give ]]; then
   grep -qx 'allow = palgift.give' ue4ss/Mods/Palladium/mods/Palladium/permissions.config
 fi
+unset PALGIFT_TRACE
 lua5.4 "$here/test-bootstrap.lua" "$mode"
+if [[ $mode == give ]]; then
+  for stage in player capacity inventory fname request; do
+    : > "$PAL_ROOT/logs/palgift.log"
+    : > "$PAL_ROOT/logs/bridge-events.jsonl"
+    : > "$PAL_ROOT/logs/xp.log"
+    PALGIFT_TRACE=$stage lua5.4 "$here/test-bootstrap.lua" give
+  done
+fi

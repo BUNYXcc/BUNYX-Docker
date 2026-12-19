@@ -131,6 +131,10 @@ esac
             return command
 
     assert "--publish 192.168.1.2:27018:27016/udp" in launch(accept=True)
+    assert "PALGIFT_TRACE=off" in launch(accept=True)
+    assert "PALGIFT_TRACE=player" in launch(accept=True, PALGIFT_TRACE="player")
+    assert "PALGIFT_TRACE" not in launch("palladium", accept=True, PALGIFT_TRACE="request")
+    launch(PALGIFT_TRACE="unknown")
     single = launch(accept=True, BINDINGS=game)
     assert single.count("--publish") == 1 and "--publish 100.100.2.3:8212:8211/udp" in single
     launch("palladium", accept=True, BINDINGS="8211/udp||8212")

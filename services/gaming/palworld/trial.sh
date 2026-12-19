@@ -109,6 +109,10 @@ done <<< "$bindings"
 export PALWORLD_TRIAL_IMAGE=bunyx-palworld-trial:local
 if [[ $mode == palladium-give ]]; then
   export PALWORLD_TRIAL_IMAGE=bunyx-palladium-give:local
+  case ${PALGIFT_TRACE:-off} in
+    off|player|capacity|inventory|fname|request) options+=(-e "PALGIFT_TRACE=${PALGIFT_TRACE:-off}") ;;
+    *) echo "Invalid PalGift diagnostic stage" >&2; exit 2 ;;
+  esac
 fi
 compose=(docker compose -f app.yaml -f overrides/trial.yaml)
 "${compose[@]}" build palworld
