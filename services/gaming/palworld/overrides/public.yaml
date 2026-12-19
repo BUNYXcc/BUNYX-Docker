@@ -1,0 +1,6 @@
+# Explicitly allow anyone to join. Keep a valid admin password.
+services:
+  palworld:
+    environment:
+      COMMUNITY: "true"
+      SERVER_PASSWORD: ""
