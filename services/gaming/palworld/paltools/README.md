@@ -5,7 +5,7 @@
 | Path | Evidence | Boundary |
 | --- | --- | --- |
 | [Existing Palladium](../palladium/README.md) | Owner-confirmed game session and effects | Keep its existing container, image, configuration and world. Xbox gameplay does not certify every console input method. |
-| PalTools chat | New trial image, pinned framework plus offline engine doubles | Verify all commands again on the copied world, including the three grants. |
+| PalTools chat | **Live failure at `cf71046`** despite working Xbox gameplay. [Startup regression and diagnostics](bootstrap/README.md). | Corrected bootstrap passed offline. Require a new isolated Xbox test of help, items, wild spawn and XP. |
 | [Offline dashboard](web/index.html) | Local HTML, JS, CSS and [versioned references](catalog/README.md) | Search and copy without a server. No live state or execution in file mode. |
 | [Private dashboard services](deploy/README.md) | Separate optional dashboard and [API](api/README.md), for trial only | Require owner-only NetBird policy and existing private Traefik HTTPS. Authentik is optional. No live sign-in, NetBird policy or Xbox session has been tested in the cloud. |
 | Unavailable features | [Pal](pals.md), [player](player.md) and [base](base.md) investigations | Keep dashboard mutations disabled for unverified Pal attributes. Do not assume that every database entry is safe in game. |
@@ -31,6 +31,8 @@ Omit the recipient for yourself. Put `@me`, a unique online `@Name` (one word), 
 The owner can intentionally repeat a grant. Guest throttling stays in Palladium. Allow a pending capture to finish before another operation on the same player. Overlapping inventory read-backs can produce an uncertain quantity. A grant may be partial or dropped. The manifest has a count operation and no reliable preflight for free stack capacity across inventory types. Do not infer space from static stack metadata. Full inventory enumeration, removal and quantity replacement remain unavailable.
 
 ## Production baseline and trial deployment
+
+**If the failed PalTools trial is still present, stop here.** [Collect its evidence](bootstrap/README.md#collect-evidence-without-restarting-the-trial) and preserve the separately held Palladium fallback. The procedure below applies only when the healthy baseline is active.
 
 **The working Palladium server is `palworld-trial`. The original `palworld` stays stopped throughout.** Keep the existing Palladium container, writable layer, image and volume for rollback. A rename does not change Compose labels. Do not run Compose cleanup, orphan removal, pruning or service recreation against either project. Keep the existing NetBird route and Docker bridge unchanged. Restrict gameplay to testers during the maintenance window.
 
@@ -146,6 +148,7 @@ if docker container inspect palworld-palladium-hold >/dev/null 2>&1; then
     fi
     docker logs --tail 5000 palworld-trial > "$lab/trial.log" 2>&1 || echo 'No trial log'
     wd=$(docker inspect -f '{{.Config.WorkingDir}}' palworld-trial)
+    docker cp "palworld-trial:$wd/palladium-private/logs/paltools-startup.log" "$lab/startup.log" || echo 'No startup log'
     docker cp "palworld-trial:$wd/palladium-private/logs/paltools.log" "$lab/audit.log" || echo 'No trial audit file'
     docker rm palworld-trial
   fi

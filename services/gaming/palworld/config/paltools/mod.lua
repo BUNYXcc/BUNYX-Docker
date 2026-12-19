@@ -1,8 +1,10 @@
 -- SPDX-License-Identifier: AGPL-3.0-only
 -- BUNYX PalTools, isolated server-side trial. No new UE4SS hooks.
+local boot = require("paltools.startup")
 local dir = os.getenv("PALLADIUM_MODS_DIR") .. "/PalTools/"
 local function load_module(name)
-    return assert(loadfile(dir .. name .. ".lua", "t", _ENV))()
+    boot.mark("module.loading " .. name)
+    return assert(boot.sandboxed(dir .. name .. ".lua", _ENV))()
 end
 local online = require("paltools.online")
 local catalog = load_module("catalog")
@@ -50,7 +52,7 @@ local function dispatch(pal, caller, key, target, args, respond)
             end)
         end,
     }
-    if not pcall(handlers[key].run, ctx, args) then reject("Handler error. Inspect the trial before retrying.") end
+    if not boot.protect("handler." .. key, handlers[key].run, ctx, args) then reject("Handler error. Inspect the trial before retrying.") end
 end
 
 return {

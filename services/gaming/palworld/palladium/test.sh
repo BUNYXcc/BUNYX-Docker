@@ -25,3 +25,4 @@ fi
 export PALWORLD_PALLADIUM_ADMINS=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 source ./palladium.sh
 lua5.4 "$here/test.lua"
+PALTOOLS_BRIDGE= lua5.4 "$here/../paltools/test-bootstrap.lua" baseline

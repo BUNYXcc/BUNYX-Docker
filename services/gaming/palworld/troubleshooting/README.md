@@ -4,6 +4,8 @@
 
 **Subsequent founder tests** — the native GH1 preflight passed on the target host, 99/99 indices verified, UE4SS reached its event loop and Xbox gameplay worked in loader-only mode. The later [dkoz UDP stall](../admin/README.md#dkoz-udp-stall) cleared on returning to loader-only. Keep that working installation. The older crash analysis below concerns the superseded loader.
 
+**PalTools at `cf71046`** reached gameplay but failed all command checks. See the [separate bootstrap investigation and private evidence procedure](../paltools/bootstrap/README.md) before troubleshooting the older loader incident.
+
 ## What the source and upstream reports establish
 
 1. **Preload and timing.** The image starts its native launcher as steam. We apply `LD_PRELOAD` only to the final `PalServer.sh` invocation and its children. The [old entrypoint](https://github.com/BlackBookOfficial/ue4ss-linux-palworld/blob/4bf136e/UE4SS/src/main_linux.cpp) filters helpers, prints its banner, sleeps for 30 seconds and then constructs UE4SS. A banner establishes library entry. It says nothing about engine hooks. The fixed delay explains the timing better than an arbitrary scan timeout.
