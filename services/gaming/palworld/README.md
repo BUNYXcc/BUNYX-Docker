@@ -4,6 +4,8 @@ Host four players on a native Linux x86-64 dedicated server. The default is **li
 
 **BUNYX-01** — Prefer [Palladium 4.27.6 with GH1](palladium/README.md) over dkoz AdminCommands, which stalled UDP. The owner confirmed native Linux 1.1.0.106683 (27199143), Xbox gameplay through NetBird, PlayerUId authorization, item grants, wild spawning and XP. Keep that deployment intact. The optional [palladium-give trial](palladium/give/README.md) adds only `!pal.give`. Its owned grant still needs live verification. See the [loader investigation](troubleshooting/README.md) for the earlier crashes.
 
+[BUNYX PalTools static reference](reference/README.md) provides offline item and Pal search and generates text to paste into chat. It runs independently of the server.
+
 ## Founder deployment checklist
 
 - [ ] Confirm an SSD-backed private share, free space for the installation and a full backup, Docker Compose v2 with BuildKit, 32-bit Linux executable support for SteamCMD and outbound Steam access. Check the host can enforce CPU, memory and swap limits.
