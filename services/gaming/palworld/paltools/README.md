@@ -32,75 +32,135 @@ The owner can intentionally repeat a grant. Guest throttling stays in Palladium.
 
 ## Production baseline and trial deployment
 
-**Production stays on its existing Palladium container.** No database migration or production Compose recreation is required for this PR. Retain the original project files and any host-specific networking overrides. The generic `app.yaml` alone does not encode the site's private host IPs or subnet. Never use it alone to recreate this site. Keep automatic backups active. Keep the verified pre-modification archive off-host.
+**The working Palladium server is `palworld-trial`. The original `palworld` stays stopped throughout.** Keep the existing Palladium container, writable layer, image and volume for rollback. A rename does not change Compose labels. Do not run Compose cleanup, orphan removal, pruning or service recreation against either project. Keep the existing NetBird route and Docker bridge unchanged. Restrict gameplay to testers during the maintenance window.
 
-On BUNYX-01 (Debian), from `services/gaming/palworld` in the updated checkout, use one Bash session. This procedure assumes the existing `palworld` container uses a named bind-backed volume and the same private `.env`. Confirm actual deployed settings match, including any overrides to passwords and world settings. Stop if they differ. Require Compose 2.24.4+, private SSD storage with room for two full copies and restricted tester access. Preflight while production is still available.
+Run from the updated `services/gaming/palworld` on Debian in one Bash session with local Docker access, Compose 2.24.4+ and permission to preserve file ownership. For the optional dashboard, complete the [private access checks](deploy/README.md) first. Use the separate dashboard project only for its API. Keep all evidence and credentials private.
+
+### Check the running deployment
+
+The helper reads UDP bindings, public and query ports and the dedicated bridge from the stopped original. Check these against the **running** Palladium container before downtime. Stop on any mismatch. Expect a single user-defined bridge, private game UDP and optional private query UDP, no TCP publications, a healthy Xbox session, and 8 GiB memory and total swap-inclusive limit, 4 GiB soft reservation and three CPU equivalents. Confirm automatic removal is off so stopping the one-off will preserve it.
 
 ```bash
 set -euo pipefail
 umask 077
-test "$(docker inspect -f '{{.State.Status}}' palworld)" = running
-docker port palworld
-docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemoryReservation}} {{.HostConfig.MemorySwap}} {{.HostConfig.NanoCpus}}' palworld
-docker build --target paltools -t bunyx-palworld-trial:local config
-docker run --rm -i --network none --user steam --entrypoint python3 bunyx-palworld-trial:local - < config/check-loader.py
-volume=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/palworld"}}{{.Name}}{{end}}{{end}}' palworld)
+test "$(docker inspect -f '{{.State.Status}}' palworld)" = exited
+test "$(docker inspect -f '{{.State.Status}} {{.HostConfig.AutoRemove}}' palworld-trial)" = 'running false'
+! docker container inspect palworld-palladium-hold >/dev/null 2>&1 || exit 1
+route() {
+  docker inspect -f '{{json .HostConfig.PortBindings}} {{range $n, $_ := .NetworkSettings.Networks}}{{$n}} {{end}}{{println}}{{range .Config.Env}}{{if or (eq (index (split . "=") 0) "PUBLIC_PORT") (eq (index (split . "=") 0) "QUERY_PORT")}}{{println .}}{{end}}{{end}}' "$1" | LC_ALL=C sort
+}
+limits='{{.HostConfig.Memory}} {{.HostConfig.MemoryReservation}} {{.HostConfig.MemorySwap}} {{.HostConfig.NanoCpus}}'
+docker port palworld-trial
+route palworld-trial
+test "$(route palworld)" = "$(route palworld-trial)"
+test "$(docker inspect -f "$limits" palworld-trial)" = '8589934592 4294967296 8589934592 3000000000'
+volume=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/palworld"}}{{.Name}}{{end}}{{end}}' palworld-trial)
 live=$(docker volume inspect -f '{{.Options.device}}' "$volume")
 test -d "$live/Pal/Saved/SaveGames"
 grep -E '"buildid"[[:space:]]+"27199143"' "$live/steamapps/appmanifest_2394010.acf"
-lab=$(mktemp -d "$(dirname "$live")/palworld-test-XXXXXXXX")
-printf 'Retain private recovery directory %s\n' "$lab"
-docker inspect -f '{{.Id}} {{.Image}}' palworld > "$lab/identity"
-docker inspect -f '{{json .HostConfig.PortBindings}} {{.HostConfig.NetworkMode}}' palworld > "$lab/route"
-cp -p .env "$lab/original.env"
-mkdir "$lab/module"
-cp -a app.yaml trial.sh config overrides paltools "$lab/module/"
-cp .env "$lab/module/.env"
-chmod 600 "$lab/module/.env"
+source_dir=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' palworld-trial)
+test -s "$source_dir/.env"
+free -h
+du -sh "$live"
+df -h "$live" "$(docker info -f '{{.DockerRootDir}}')"
 ```
 
-Check `8589934592 4294967296 8589934592 3000000000`, the private IP-bound game UDP port and optional query UDP binding. Leave the original NetBird route and dedicated Docker bridge untouched. Edit only `"$lab/module/.env"` to set the existing owner ID and optional disabled commands. No user credentials go into Git. Announce maintenance, use `/Save` in game, then run the following. The archive excludes rolling backups. The trial uses a separate copy.
+The inspected 9.8 GiB available memory and 32 GiB free disk are snapshots. Recheck before building and again before copying. Avoid simultaneous game servers. Require free space for two complete copies plus logs and backup growth, and sufficient Docker build space. Confirm the working directory still holds the exact protected Palladium environment. Compare it privately with deployed settings including any overrides and owner ID. If the directory changed, use the verified deployment copy instead. Never print or commit the environment. Keep the verified pre-modification backup off-host.
+
+### Preserve the fallback and prepare the copy
+
+Record the recovery path before stopping anything. Use a fresh project and separate recovery image tag because the helper builds into the shared local trial tag. Check the new project and volume names are unused. Preflight while Palladium remains available.
 
 ```bash
-docker stop -t 120 palworld
-test "$(docker inspect -f '{{.State.Status}}' palworld)" = exited
+lab=$(mktemp -d "$(dirname "$live")/palworld-test-XXXXXXXX")
+printf 'Retain private recovery directory %s\n' "$lab"
+project="paltools-$(basename "$lab" | tr '[:upper:]' '[:lower:]')"
+test -z "$(docker ps -aq --filter "label=com.docker.compose.project=$project")"
+! docker volume inspect "$(basename "$lab")" >/dev/null 2>&1 || exit 1
+docker inspect -f '{{.Id}} {{.Image}}' palworld-trial > "$lab/identity"
+docker inspect -f '{{json .HostConfig.PortBindings}} {{.HostConfig.NetworkMode}}' palworld-trial > "$lab/route"
+docker image tag "$(docker inspect -f '{{.Image}}' palworld-trial)" "bunyx-palladium-hold:$project"
+cp "$source_dir/.env" "$lab/original.env"
+mkdir "$lab/module"
+cp -a app.yaml trial.sh config overrides paltools "$lab/module/"
+cp "$lab/original.env" "$lab/module/.env"
+chmod 600 "$lab/module/.env"
+docker build --target paltools -t "bunyx-paltools-preflight:$project" config
+docker run --rm -i --network none --user steam --entrypoint python3 "bunyx-paltools-preflight:$project" - < config/check-loader.py
+```
+
+Edit only `"$lab/module/.env"` for one verified owner ID and optional disabled commands. Announce downtime, run `/Save` and confirm it finished. Stop and rename the healthy container. The following archive includes the world and configuration from its actual mount, excluding rolling backups. Keep an encrypted off-host copy. If any step fails after stopping, use rollback below immediately.
+
+```bash
+test "$(docker inspect -f '{{.Id}} {{.Image}}' palworld-trial)" = "$(cat "$lab/identity")"
+docker stop -t 120 palworld-trial
+docker rename palworld-trial palworld-palladium-hold
+test "$(docker inspect -f '{{.State.Status}}' palworld-palladium-hold)" = exited
 tar -C "$live" --exclude='./backups' -czf "$lab/baseline.tar.gz" .
 tar -tzf "$lab/baseline.tar.gz" ./Pal/Saved/SaveGames/ >/dev/null
 mkdir "$lab/server"
 tar -xzf "$lab/baseline.tar.gz" -C "$lab/server"
+diff -qr "$live/Pal/Saved" "$lab/server/Pal/Saved"
+export COMPOSE_PROJECT_NAME="$project"
+unset COMPOSE_REMOVE_ORPHANS
 cd "$lab/module"
+```
+
+### Launch once
+
+For [base observation](base.md), optionally export `PALWORLD_TRIAL_GAMEDATA=true` before launch. **Dashboard users** follow the [dashboard launch guide](deploy/README.md#start-after-approval-on-the-trial-copy) from this point and use `bash trial.sh paltools "$lab" dashboard` instead of the chat-only command. Do not launch both. Keep this shell's unique project name for the game.
+
+```bash
 bash trial.sh paltools "$lab"
+```
+
+For either launch, confirm the trial uses only the copied world, the same UDP route and resource limits, and restart disabled. Stop on any difference. Never set `PALTOOLS_TRIAL` on the fallback.
+
+```bash
+test "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/palworld"}}{{.Name}}{{end}}{{end}}' palworld-trial)" = "$(basename "$lab")"
+test "$(route palworld-trial)" = "$(route palworld)"
+test "$(docker inspect -f "$limits" palworld-trial)" = '8589934592 4294967296 8589934592 3000000000'
+test "$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' palworld-trial)" = no
 docker port palworld-trial
-docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemoryReservation}} {{.HostConfig.MemorySwap}} {{.HostConfig.NanoCpus}}' palworld-trial
 docker stats --no-stream palworld-trial
 ```
 
-For [base observation](base.md) use `PALWORLD_TRIAL_GAMEDATA=true` before the trial invocation. For the [optional private dashboard](deploy/README.md) follow its prerequisites first and append `dashboard` to that invocation. Launch **once**. Never reuse the same save for parallel containers. The helper reuses the original bridge and explicit UDP binds. It refuses wildcard/public bindings for PalTools. The one-off container has restart disabled. Never set `PALTOOLS_TRIAL` in production or run `compose up` with this build target. The guard runs before upstream initialization.
-
 ## Rollback to the working deployment
 
-If god mode was enabled, undo it and verify defense if responsive. If using the dashboard, run `bash paltools/deploy/dashboard.sh down "$lab" "$private"` first, using the exact private directory from its setup. Save trial diagnostics privately. In a new shell set `lab` to the printed absolute directory before running this block. If a trial failed before launch, no removal is needed.
+Use this after a trial or interrupted preparation. If responsive, undo god mode and verify defense. If the dashboard was started or partially created, follow its [shutdown procedure](deploy/README.md#stop-and-roll-back) first with the original private directory. Use a fresh Bash session if necessary and set `lab` to the printed absolute path. Run only after verifying that this is the intended recovery directory. Any unexpected identity or name collision requires manual inspection. Never remove the saved Palladium container.
 
 ```bash
 set -euo pipefail
 umask 077
-test -f "$lab/identity"
-if docker container inspect palworld-trial >/dev/null 2>&1; then
-  test "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/palworld"}}{{.Name}}{{end}}{{end}}' palworld-trial)" = "$(basename "$lab")"
-  docker stop -t 120 palworld-trial
-  docker logs --tail 5000 palworld-trial > "$lab/trial.log" 2>&1
-  wd=$(docker inspect -f '{{.Config.WorkingDir}}' palworld-trial)
-  docker cp "palworld-trial:$wd/palladium-private/logs/paltools.log" "$lab/audit.log" || echo 'No trial audit file'
-  docker rm palworld-trial
+test -s "$lab/identity"
+test "$(docker inspect -f '{{.State.Status}}' palworld)" = exited
+identity=$(cat "$lab/identity")
+project="paltools-$(basename "$lab" | tr '[:upper:]' '[:lower:]')"
+if docker container inspect palworld-palladium-hold >/dev/null 2>&1; then
+  test "$(docker inspect -f '{{.Id}} {{.Image}}' palworld-palladium-hold)" = "$identity"
+  if docker container inspect palworld-trial >/dev/null 2>&1; then
+    test "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' palworld-trial)" = "$project"
+    test "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/palworld"}}{{.Name}}{{end}}{{end}}' palworld-trial)" = "$(basename "$lab")"
+    if test "$(docker inspect -f '{{.State.Running}}' palworld-trial)" = true; then
+      docker stop -t 120 palworld-trial
+    fi
+    docker logs --tail 5000 palworld-trial > "$lab/trial.log" 2>&1 || echo 'No trial log'
+    wd=$(docker inspect -f '{{.Config.WorkingDir}}' palworld-trial)
+    docker cp "palworld-trial:$wd/palladium-private/logs/paltools.log" "$lab/audit.log" || echo 'No trial audit file'
+    docker rm palworld-trial
+  fi
+  docker rename palworld-palladium-hold palworld-trial
 fi
-test "$(docker inspect -f '{{.Id}} {{.Image}}' palworld)" = "$(cat "$lab/identity")"
-test "$(docker inspect -f '{{json .HostConfig.PortBindings}} {{.HostConfig.NetworkMode}}' palworld)" = "$(cat "$lab/route")"
-docker start palworld
-docker port palworld
-docker stats --no-stream palworld
+test "$(docker inspect -f '{{.Id}} {{.Image}}' palworld-trial)" = "$identity"
+test "$(docker inspect -f '{{json .HostConfig.PortBindings}} {{.HostConfig.NetworkMode}}' palworld-trial)" = "$(cat "$lab/route")"
+if test "$(docker inspect -f '{{.State.Running}}' palworld-trial)" = false; then
+  docker start palworld-trial
+fi
+docker port palworld-trial
+docker stats --no-stream palworld-trial
 ```
 
-Verify the original world, owner authorization, backups, Xbox reconnect and the original three grants. Do not transfer trial rewards or settings. Keep `$lab` private until evidence is archived. Use the [restore procedure](../operations/README.md#restore-and-rollback) only for damage to the original. Deployment of experimental handlers against production remains deferred until acceptance and separate authorization.
+This also handles a failure between stopping and renaming Palladium, or before the trial container exists. Verify the original world, owner permissions, backups, Xbox reconnect and all three grants. Leave `palworld` stopped. Never merge trial saves, rewards, settings or mailbox files into the healthy server. Keep the private evidence and recovery image until sign-off. Use the [restore procedure](../operations/README.md#restore-and-rollback) only for damage to the preserved world.
 
 ## Founder acceptance checklist
 
@@ -109,7 +169,7 @@ Verify the original world, owner authorization, backups, Xbox reconnect and the 
 - [ ] Record quantities before and after two identical intentional grants. Complete [capture and edit checks](pals.md) before [technology](player.md) and [industrial](base.md) checks. Verify a full save, reconnect, recall, storage and `docker restart -t 120 palworld-trial`. Compare both inventories and unrelated players.
 - [ ] Test the [private dashboard boundary](deploy/README.md) from outside NetBird, a denied peer, a LAN-only client and the owner. Test wrong-identity denial if Authentik is enabled. Replay the same request ID and expect one operation. Two intentional clicks with separate IDs must remain distinct. Stop the dashboard and retest chat.
 - [ ] Compare idle and loaded CPU, memory and UDP queue with Palladium. Exercise four players, a busy base and at least one six-hour backup cycle, then a 24-hour soak. Check for sustained growth, stalled packets, errors, missed backups or OOM via `docker inspect -f '{{.State.OOMKilled}}' palworld-trial`. Abort on regression, capture private evidence and roll back. Do not raise the memory ceiling to hide a leak.
-- [ ] Repeat rollback and verify the original container identity and world. Record the build, timestamps, client platform and observed effects for each command before changing its compatibility label.
+- [ ] Repeat rollback and verify the preserved Palladium identity and world. Keep the original stopped. Record the build, timestamps, client platform and observed effects for each command before changing its compatibility label.
 
 See [architecture, source and extraction plan](architecture.md).
 

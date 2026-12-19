@@ -12,7 +12,7 @@ from server import App, Handler, valid
 
 OWNER, OTHER, RID = "A" * 32, "B" * 32, "c" * 32
 HOST, UID, KEY = "tools.example.com", "owner", "a" * 64
-PROXY, PEER = "172.22.0.3", "100.77.8.7"
+PROXY, PEER = "127.0.0.1", "100.77.8.7"
 ORDER = {"id": RID, "command": "give", "target": OTHER, "args": ["Wood", "1000"]}
 
 
@@ -34,8 +34,9 @@ class Wire:
 class Api(unittest.TestCase):
     def start(self, mode="trusted", uid="", peers=PEER):
         self.app = App(Path(__file__).resolve().parent.parent / "web", self.root, self.root,
-                       HOST, uid, OWNER, KEY, PROXY, peers, mode)
+                       HOST, uid, OWNER, KEY, "b"*64, peers, mode, self.root / "approved")
         self.addCleanup(self.app.db.close)
+        self.app.approval.write_text(self.app.challenge)
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -54,7 +55,7 @@ class Api(unittest.TestCase):
     def send(self, path="/api/actions", body=ORDER, code=403, headers=None, more="", remote=PROXY):
         payload = b"" if body is None else (body if isinstance(body, bytes) else json.dumps(body).encode())
         method = "GET" if body is None else "POST"
-        fields = {"Host": HOST, "X-Forwarded-Proto": "https", "X-Forwarded-For": PEER,
+        fields = {"X-PalTools-Proxy": self.app.proxy_key, "Host": HOST, "X-Forwarded-Proto": "https", "X-Forwarded-For": PEER,
                   "Origin": "https://" + HOST, "X-PalTools-CSRF": self.app.csrf,
                   "Content-Type": "application/json", "Content-Length": len(payload)} | (headers or {})
         raw = f"{method} {path} HTTP/1.1\r\n"
@@ -65,10 +66,24 @@ class Api(unittest.TestCase):
             Handler(wire, (remote, 1), SimpleNamespace(app=self.app))
         header, _, response = wire.reply.partition(b"\r\n\r\n")
         self.assertEqual(int(header.split()[1]), code, bytes(response[:120]))
-        for secret in [KEY, self.app.csrf]:
+        for secret in [KEY, self.app.csrf, self.app.proxy_key]:
             self.assertNotIn(secret, log.getvalue())
         self.assertIn(b"frame-ancestors 'none'", header)
         return json.loads(response) if b"application/json" in header else response
+
+    def test_boundary(self):
+        self.app.approval.write_text("old-startup-code")
+        self.send()
+        self.app.approval.unlink()
+        for path in ("/", "/api/status"):
+            self.assertEqual(self.send(path, None, 200), {"boundaryTest": True, "code": self.app.challenge})
+            self.send(path, None, headers={"X-PalTools-Proxy": ""})
+        self.send("/app.js", None)
+        self.send()
+        self.assertFalse((self.root / "next.req").exists())
+        self.app.approval.write_text(self.app.challenge)
+        self.send(headers={"X-PalTools-Proxy": KEY})
+        self.send(more="X-PalTools-Proxy: " + self.app.proxy_key + "\r\n")
 
     def test_auth(self):
         for mode, uid, peers in [("", "", PEER), ("authentik", "", PEER), ("trusted", UID, PEER),

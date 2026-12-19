@@ -7,9 +7,11 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import secrets
 
 HERE = Path(__file__).resolve().parent
 PROJECT = "bunyx-paltools-trial"
+DYNAMIC = Path("/opt/projects/traefik-private/dynamic")
 NET = ipaddress.IPv4Network("100.64.0.0/10")
 
 
@@ -30,10 +32,15 @@ def read_settings(private):
         key, sep, value = line.partition("=")
         require(sep and key not in cfg, "Invalid or duplicate setting")
         cfg[key] = value
-    for key in ("PALTOOLS_NAME", "NETBIRD_MANAGEMENT_HOST"):
+    require(cfg["NETBIRD_POLICY_MODE"] in ("manual", "api"), "Choose manual or api policy verification")
+    hosts = ["PALTOOLS_NAME"]
+    if cfg["NETBIRD_POLICY_MODE"] == "api":
+        hosts.append("NETBIRD_MANAGEMENT_HOST")
+    for key in hosts:
         require(re.fullmatch(r"[a-z0-9-]+(?:[.][a-z0-9-]+)+", cfg[key]), "Check private DNS and management host")
-    for key in ("TRAEFIK_CONTAINER", "TRAEFIK_NETWORK", "TRAEFIK_ENTRYPOINT", "PALTOOLS_NETBIRD_INTERFACE"):
+    for key in ("TRAEFIK_CONTAINER", "TRAEFIK_ENTRYPOINT", "PALTOOLS_NETBIRD_INTERFACE"):
         require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", cfg[key]), "Missing or invalid " + key)
+    require(re.fullmatch("[A-Za-z0-9_-]*", cfg["TRAEFIK_CERT_RESOLVER"]), "Invalid ACME resolver")
     host = address(cfg["PALTOOLS_NETBIRD_IP"])
     owners = {address(ip) for ip in cfg["PALTOOLS_OWNER_PEERS"].split(",")}
     require(host in NET and host not in owners and owners and all(p in NET for p in owners),
@@ -48,7 +55,7 @@ def read_settings(private):
                 "Require Authentik owner UID and existing forward-auth middleware")
     else:
         require(mode == "trusted" and not uid and not middleware, "Check explicit dashboard authentication mode")
-    cfg["AUTH_CHAIN"] = "," + middleware if middleware else ""
+
     return cfg
 
 
@@ -127,20 +134,46 @@ def check_access(private):
             "NetBird management disconnected or local peer address mismatch")
     device = cfg["PALTOOLS_NETBIRD_INTERFACE"]
     require(" inet " + ip + "/" in run("ip", "-o", "-4", "addr", "show", "dev", device), "NetBird address absent")
-    proxy, network = cfg["TRAEFIK_CONTAINER"], cfg["TRAEFIK_NETWORK"]
-    prefix = "TRAEFIK_ENTRYPOINTS_" + cfg["TRAEFIK_ENTRYPOINT"].upper() + "_"
-    require(setting(proxy, prefix + "ADDRESS") in (":443", ":443/tcp")
-            and not setting(proxy, prefix + "PROXYPROTOCOL_TRUSTEDIPS")
-            and setting(proxy, prefix + "PROXYPROTOCOL_INSECURE").lower() in ("", "false"),
-            "Require the dedicated private Traefik entrypoint without source rewriting")
-    ports = inspect(proxy, "NetworkSettings.Ports")
-    require(inspect(proxy, "State.Running") and ports.get("443/tcp") == [{"HostIp": ip, "HostPort": "443"}],
-            "Require existing private Traefik HTTPS binding on the NetBird address alone")
-    require(network != "bridge" and run("docker", "network", "inspect", "-f", "{{.Driver}}", network) == "bridge",
-            "Require existing private proxy bridge")
-    cfg["PROXY_IP"] = str(address(inspect(proxy, "NetworkSettings.Networks")[network]["IPAddress"]))
-    management(private, cfg)
+    proxy = cfg["TRAEFIK_CONTAINER"]
+    require(inspect(proxy, "State.Running") and inspect(proxy, "HostConfig.NetworkMode") == "host",
+            "Require the existing running host-networked private Traefik")
+    require(any(Path(m.get("Source", "")) in (DYNAMIC, DYNAMIC.parent) for m in inspect(proxy, "Mounts")),
+            "Expected private file provider directory mount")
+    pids = set(run("docker", "top", proxy, "-eo", "pid").split()[1:])
+    sockets = run("ss", "-H", "-ltnp", "sport = :443").splitlines()
+    bound = {row.split()[3] for row in sockets if pids.intersection(re.findall(r"pid=(\d+)", row))}
+    require(bound == {ip + ":443"}, "Cannot verify exclusive private Traefik listener. Check ss process visibility")
+    if cfg["NETBIRD_POLICY_MODE"] == "api":
+        management(private, cfg)
     return cfg
+
+
+def route(cfg, secret):
+    doc = json.loads((HERE / "paltools.yml.example").read_text())
+    http = doc["http"]
+    backend = http["services"]["paltools"]["loadBalancer"]["servers"][0]
+    backend["url"] = backend["url"].replace("localhost", "127.0.0.1")
+    router = http["routers"]["paltools"]
+    router["entryPoints"] = [cfg["TRAEFIK_ENTRYPOINT"]]
+    router["rule"] = "Host(`" + cfg["PALTOOLS_NAME"] + "`)"
+    if cfg["TRAEFIK_CERT_RESOLVER"]:
+        router["tls"]["certResolver"] = cfg["TRAEFIK_CERT_RESOLVER"]
+    if cfg["PALTOOLS_AUTH_MODE"] == "authentik":
+        router["middlewares"].insert(-1, cfg["PALTOOLS_AUTHENTIK_MIDDLEWARE"])
+    middle = http["middlewares"]
+    middle["paltools-owner"]["ipAllowList"]["sourceRange"] = cfg["OWNER_RANGES"].split(",")
+    middle["paltools-backend"]["headers"]["customRequestHeaders"]["X-PalTools-Proxy"] = secret
+    return json.dumps(doc, indent=2) + "\n"
+
+
+def approve(cfg, boundary):
+    print("Owner devices for", cfg["PALTOOLS_NAME"], cfg["PALTOOLS_OWNER_PEERS"])
+    if cfg["NETBIRD_POLICY_MODE"] == "manual":
+        require(input("After checking owner-only NetBird TCP 443 policy, firewall and private Traefik, "
+                      "type OWNER POLICY VERIFIED: ") == "OWNER POLICY VERIFIED", "Missing manual owner approval")
+    if boundary:
+        require(input("After live owner, denied peer, LAN, public and direct backend checks, "
+                      "type LIVE BOUNDARIES PASSED: ") == "LIVE BOUNDARIES PASSED", "Boundary tests required")
 
 
 def preflight(lab, private):
@@ -167,45 +200,90 @@ def preflight(lab, private):
         stat = path.lstat()
         require(not path.is_symlink() and (stat.st_uid, stat.st_gid) == (uid, gid)
                 and stat.st_mode & 0o777 == (0o400 if path.name == "bridge.key" else 0o700), "Unsafe trial permissions")
-    # Never forward arbitrary settings or the NetBird token into Compose.
-    return {key: cfg[key] for key in ("PALTOOLS_NAME", "TRAEFIK_NETWORK", "TRAEFIK_ENTRYPOINT", "OWNER_RANGES",
-            "AUTH_CHAIN", "PROXY_IP", "PALTOOLS_OWNER_PEERS", "PALTOOLS_AUTH_MODE")} | {
-        "PALTOOLS_AUTHENTIK_UID": cfg.get("PALTOOLS_AUTHENTIK_UID", ""), "TRIAL_UID": str(uid),
-        "TRIAL_GID": str(gid), "TRIAL_OWNER": owner}
+    cfg.update(TRIAL_UID=str(uid), TRIAL_GID=str(gid), TRIAL_OWNER=owner)
+    return cfg
+
+
+def verify_route(cfg, lab):
+    key = lab / "proxy.key"
+    secret = key.read_text().strip()
+    require(not key.is_symlink() and key.stat().st_mode & 0o777 == 0o400
+            and re.fullmatch("[a-f0-9]{64}", secret), "Unsafe proxy credential")
+    installed = DYNAMIC / "paltools.yml"
+    require(not installed.is_symlink() and installed.stat().st_mode & 0o037 == 0
+            and installed.read_text() == route(cfg, secret), "Check installed route content and permissions")
 
 
 def main():
     import sys
     if len(sys.argv) == 3 and sys.argv[1] == "access":
-        check_access(Path(sys.argv[2]).resolve())
-        print("NetBird policy and private Traefik preflight passed")
+        cfg = check_access(Path(sys.argv[2]).resolve())
+        require(not run("ss", "-H", "-ltn", "sport = :18765") and not (DYNAMIC / "paltools.yml").exists(),
+                "Backend port or route already in use")
+        print("Private listener verified. Policy mode:", cfg["NETBIRD_POLICY_MODE"],
+              "(manual requires owner approval before launch)")
         return
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=("up", "check", "down"))
+    parser.add_argument("command", choices=("up", "check", "enable", "down"))
     parser.add_argument("lab", type=Path)
     parser.add_argument("private", type=Path)
     args = parser.parse_args()
     lab, private = args.lab.resolve(), args.private.resolve()
     require(re.fullmatch("palworld-test-[A-Za-z0-9]+", lab.name) and ":" not in str(lab) + str(private),
             "Use isolated trial directories")
-    values = dict(PALTOOLS_NAME="offline.example.com", TRAEFIK_NETWORK="offline", TRAEFIK_ENTRYPOINT="offline",
-                  OWNER_RANGES="127.0.0.1/32", AUTH_CHAIN="", PROXY_IP="127.0.0.1", PALTOOLS_OWNER_PEERS="",
-                  PALTOOLS_AUTH_MODE="offline", TRIAL_UID="65532", TRIAL_GID="65532", TRIAL_OWNER="offline")
+    values = dict(PALTOOLS_NAME="offline.example.com", PALTOOLS_OWNER_PEERS="127.0.0.1",
+                  PALTOOLS_AUTH_MODE="offline", PALTOOLS_AUTHENTIK_UID="",
+                  TRIAL_UID="65532", TRIAL_GID="65532", TRIAL_OWNER="offline")
     if args.command != "down":
-        values = preflight(lab, private)
+        cfg = preflight(lab, private)
+        values = {k: cfg[k] for k in values}
     env = {k: os.environ[k] for k in ("PATH", "HOME", "DOCKER_CONFIG") if k in os.environ}
     env.update(values, TRIAL_LAB=str(lab), TRIAL_PRIVATE=str(private))
     def compose(*cmd):
-        subprocess.run(["docker", "compose", "--env-file", "/dev/null", "-p", PROJECT,
-                        "-f", HERE / "dashboard.compose", *cmd], env=env, check=True)
+        return subprocess.check_output(["docker", "compose", "--env-file", "/dev/null", "-p", PROJECT,
+                        "-f", HERE / "dashboard.compose", *cmd], env=env, text=True).strip()
     if args.command == "down":
-        env["PALTOOLS_OWNER_PEERS"] = "127.0.0.1"
         compose("down")
+        return
+    compose("config", "--quiet")
+    if args.command == "check":
+        return
+    installed = DYNAMIC / "paltools.yml"
+    if args.command == "up":
+        require(not installed.exists() and not installed.is_symlink() and not compose("ps", "-aq")
+                and not run("ss", "-H", "-ltn", "sport = :18765"), "Existing route, dashboard or busy backend port")
+        approve(cfg, False)
+        secret = secrets.token_hex(32)
+        key = lab / "proxy.key"
+        with key.open("x") as stream:
+            os.fchmod(stream.fileno(), 0o400)
+            os.fchown(stream.fileno(), int(cfg["TRIAL_UID"]), int(cfg["TRIAL_GID"]))
+            stream.write(secret + "\n")
+        with (lab / "paltools.yml").open("x") as stream:
+            os.fchmod(stream.fileno(), 0o600)
+            stream.write(route(cfg, secret))
+        compose("up", "-d", "--build")
+        print("Boundary test mode only. Install the private staged paltools.yml and test before enabling.")
     else:
-        compose("config", "--quiet")
-        if args.command == "up":
-            compose("up", "-d", "--build", "--force-recreate")
-            compose("ps")
+        api = compose("ps", "-q", "api")
+        require(api and inspect(api, "HostConfig.NetworkMode") == "host"
+                and any(v["Destination"] == "/run/secrets/proxy" and v["Source"] == str(lab / "proxy.key")
+                        and not v["RW"] for v in inspect(api, "Mounts"))
+                and all(setting(api, k) == v for k, v in {
+                    "PALTOOLS_HOST": values["PALTOOLS_NAME"], "PALTOOLS_OWNER_PEERS": values["PALTOOLS_OWNER_PEERS"],
+                    "PALTOOLS_AUTH_MODE": values["PALTOOLS_AUTH_MODE"], "PALTOOLS_AUTHENTIK_UID": values["PALTOOLS_AUTHENTIK_UID"],
+                    "PALWORLD_PALLADIUM_ADMINS": values["TRIAL_OWNER"]}.items()), "Dashboard mismatch")
+        listener = run("ss", "-H", "-ltnp", "sport = :18765").splitlines()
+        require(len(listener) == 1 and listener[0].split()[3] == "127.0.0.1:18765"
+                and str(inspect(api, "State.Pid")) in re.findall(r"pid=(\d+)", listener[0]),
+                "Expected dashboard process on loopback only")
+        verify_route(cfg, lab)
+        approve(cfg, True)
+        code = input("Enter the code returned by the owner HTTPS boundary probe: ")
+        require(re.fullmatch("[0-9a-f]{24}", code), "Invalid boundary code")
+        subprocess.run(["docker", "exec", "-i", api, "sh", "-c", "umask 077 && cat > /tmp/boundary-approved"],
+                       input=code, text=True, check=True)
+        print("Confirm the owner sees the dashboard. A wrong code leaves the probe in place.")
 
 
 if __name__ == "__main__":
@@ -213,5 +291,5 @@ if __name__ == "__main__":
         main()
     except ValueError as exc:
         raise SystemExit(f"Private dashboard unavailable. {exc}") from None
-    except (OSError, KeyError, TypeError, subprocess.CalledProcessError):
+    except (EOFError, OSError, KeyError, TypeError, subprocess.CalledProcessError):
         raise SystemExit("Private dashboard preflight failed. Check settings, bindings, policy and trial identity.") from None

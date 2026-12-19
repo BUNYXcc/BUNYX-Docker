@@ -82,19 +82,19 @@ def snapshot(path):
 
 
 class App:
-    def __init__(self, web, bridge, state, host, uid, owner, key, proxy, peers, mode):
+    def __init__(self, web, bridge, state, host, uid, owner, key, proxy_key, peers, mode, approval):
         self.peers = {str(ipaddress.IPv4Address(ip)) for ip in peers.split(",")}
         net = ipaddress.IPv4Network("100.64.0.0/10")
-        proxy_ip = ipaddress.IPv4Address(proxy)
         if not (re.fullmatch(r"[a-z0-9-]+(?:[.][a-z0-9-]+)+", host)
                 and ((mode == "trusted" and not uid)
                      or (mode == "authentik" and re.fullmatch("[a-zA-Z0-9._-]{1,128}", uid)))
-                and proxy_ip.is_private and not proxy_ip.is_loopback and not proxy_ip.is_unspecified
+                and re.fullmatch("[0-9a-f]{64}", proxy_key) and proxy_key != key
                 and all(ipaddress.IPv4Address(ip) in net for ip in self.peers)
                 and player(owner) and re.fullmatch("[0-9a-f]{64}", key)):
             raise ValueError("Invalid private proxy, owner or trial identity")
         self.host, self.uid, self.owner, self.key = host, uid, owner.upper(), key
-        self.proxy = proxy
+        self.proxy_key, self.approval = proxy_key, approval
+        self.challenge = secrets.token_hex(12)
         self.csrf = secrets.token_hex(32)
         self.web, self.bridge = web, bridge
         data = (web / "metadata.js").read_text(encoding="utf-8")
@@ -219,11 +219,16 @@ class Handler(BaseHTTPRequestHandler):
         # Traefik's IPAllowList checks its TCP peer before forwarding.
         # Reject direct connections, untrusted chains and duplicate headers.
         peer = self.headers.get("X-Forwarded-For")
-        if not (self.client_address[0] == app.proxy and self.exact("Host", app.host)
+        if not (self.client_address[0] == "127.0.0.1" and self.exact("Host", app.host)
+                and self.exact("X-PalTools-Proxy", app.proxy_key)
                 and self.exact("X-Forwarded-Proto", "https") and peer in app.peers
                 and self.exact("X-Forwarded-For", peer)
                 and (not app.uid or self.exact("X-Authentik-Uid", app.uid))):
             return 403, {"error": "Owner authentication required."}
+        if not app.approval.is_file() or app.approval.read_text() != app.challenge:
+            if self.command == "GET" and self.path in ("/", "/api/status"):
+                return 200, {"boundaryTest": True, "code": app.challenge}
+            return 403, {"error": "Boundary testing only."}
         if self.command == "GET":
             if self.path == "/api/status":
                 return 200, app.status()
@@ -269,10 +274,9 @@ if __name__ == "__main__":
     config = App(Path("/web"), Path("/bridge"), Path("/state"), os.environ["PALTOOLS_HOST"],
                  os.getenv("PALTOOLS_AUTHENTIK_UID", ""), os.environ["PALWORLD_PALLADIUM_ADMINS"],
                  Path("/run/secrets/paltools").read_text().removesuffix("\n"),
-                 os.environ["PALTOOLS_PROXY_IP"], os.environ["PALTOOLS_OWNER_PEERS"],
-                 os.environ["PALTOOLS_AUTH_MODE"])
-    # Deliberately serialized behind the private buffering gateway. One replica
-    # owns the queue and SQLite connection. No host port or socket mount.
-    with HTTPServer(("0.0.0.0", 8080), Handler) as server:
+                 Path("/run/secrets/proxy").read_text().removesuffix("\n"), os.environ["PALTOOLS_OWNER_PEERS"],
+                 os.environ["PALTOOLS_AUTH_MODE"], Path("/tmp/boundary-approved"))
+    # Host networking shares Debian loopback with private Traefik. Never bind a wildcard.
+    with HTTPServer(("127.0.0.1", 18765), Handler) as server:
         server.app = config
         server.serve_forever()

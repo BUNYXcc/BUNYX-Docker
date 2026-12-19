@@ -1,4 +1,4 @@
-# Render with dashboard.sh after private access checks. Never publish 8080.
+# Render with dashboard.sh after private access checks. The server binds only IPv4 loopback.
 services:
   api:
     build:
@@ -12,20 +12,9 @@ services:
     pids_limit: 48
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    labels:
-      traefik.enable: "true"
-      traefik.docker.network: "${TRAEFIK_NETWORK:?}"
-      traefik.http.routers.paltools.rule: "Host(`${PALTOOLS_NAME:?}`)"
-      traefik.http.routers.paltools.entrypoints: "${TRAEFIK_ENTRYPOINT:?}"
-      traefik.http.routers.paltools.tls: "true"
-      traefik.http.routers.paltools.service: paltools
-      traefik.http.routers.paltools.middlewares: "paltools-owner,paltools-strip${AUTH_CHAIN?}"
-      traefik.http.middlewares.paltools-owner.ipallowlist.sourcerange: "${OWNER_RANGES:?}"
-      traefik.http.middlewares.paltools-strip.headers.customrequestheaders.X-Authentik-Uid: ""
-      traefik.http.services.paltools.loadbalancer.server.port: "8080"
+    network_mode: host
     environment:
       PALTOOLS_HOST: "${PALTOOLS_NAME:?}"
-      PALTOOLS_PROXY_IP: "${PROXY_IP:?}"
       PALTOOLS_OWNER_PEERS: "${PALTOOLS_OWNER_PEERS:?}"
       PALTOOLS_AUTH_MODE: "${PALTOOLS_AUTH_MODE:?}"
       PALTOOLS_AUTHENTIK_UID: "${PALTOOLS_AUTHENTIK_UID-}"
@@ -35,11 +24,6 @@ services:
       - ${TRIAL_LAB:?}/bridge:/bridge
       - ${TRIAL_LAB:?}/state:/state
       - ${TRIAL_LAB:?}/bridge.key:/run/secrets/paltools:ro
+      - ${TRIAL_LAB:?}/proxy.key:/run/secrets/proxy:ro
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=8m
-    networks: [private_proxy]
-
-networks:
-  private_proxy:
-    external: true
-    name: ${TRAEFIK_NETWORK:?}

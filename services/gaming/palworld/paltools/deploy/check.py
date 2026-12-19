@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory() as work:
     for path in (lab / "bridge", key):
         os.chown(path, uid, gid)
     sample = dict(PALTOOLS_NAME="tools.example.com", PALTOOLS_NETBIRD_IP=host,
-                  PALTOOLS_NETBIRD_INTERFACE="wt0", PALTOOLS_OWNER_PEERS=owner, TRAEFIK_NETWORK="private-proxy",
+                  PALTOOLS_NETBIRD_INTERFACE="wt0", PALTOOLS_OWNER_PEERS=owner, NETBIRD_POLICY_MODE="manual", TRAEFIK_CERT_RESOLVER="",
                   TRAEFIK_CONTAINER="traefik", TRAEFIK_ENTRYPOINT="websecure", PALTOOLS_AUTH_MODE="trusted",
                   NETBIRD_MANAGEMENT_HOST="management.example.com")
 
@@ -74,12 +74,18 @@ with tempfile.TemporaryDirectory() as work:
             args.extend(["-f", file])
         return json.loads(subprocess.check_output([*args, "config", "--format", "json"], cwd=root, env=values))
 
-    test = {"State.Running":True, "NetworkSettings.Networks":{"private-proxy":{"IPAddress":"172.22.0.2"}},
-            "Mounts":[{"Destination":"/bridge","Source":str(lab/"bridge")},
+    test = {"State.Running":True, "HostConfig.NetworkMode":"host",
+            "Mounts":[{"Source":str(d.DYNAMIC),"Destination":"/dynamic"},{"Destination":"/bridge","Source":str(lab/"bridge")},
                       {"Destination":"/run/secrets/paltools","Source":str(key),"RW":False}]}
-    settings = dict(TRAEFIK_ENTRYPOINTS_WEBSECURE_ADDRESS=":443", PALTOOLS_TRIAL="true", PALTOOLS_BRIDGE="/bridge", PUID=str(uid), PGID=str(gid),
+    settings = dict(PALTOOLS_TRIAL="true", PALTOOLS_BRIDGE="/bridge", PUID=str(uid), PGID=str(gid),
                     PALWORLD_PALLADIUM_ADMINS="A"*32)
+    listener = host
     def fake_run(*args):
+        if args[0] == "docker":
+            return "PID\n42"
+        if args[0] == "ss":
+            return f'LISTEN 0 4096 {listener}:443 0.0.0.0:* users:(("traefik",pid=42,fd=5))'
+
         if args[0] == "netbird":
             return json.dumps({"management":{"connected":True}, "netbirdIp":host+"/16"})
         return f"1: wt0 inet {host}/16" if args[0]=="ip" else "bridge"
@@ -89,9 +95,29 @@ with tempfile.TemporaryDirectory() as work:
             patch.object(d, "management", lambda _,cfg: d.verify_policy(cfg, peers, groups, policies(rule))):
         write()
         for ip in ("0.0.0.0", "192.168.1.2", other, "::"):
-            test["NetworkSettings.Ports"] = {"443/tcp":[{"HostIp":ip,"HostPort":"443"}]}
+            listener = ip
             denied(d.preflight, lab, private)
-        test["NetworkSettings.Ports"] = {"443/tcp":[{"HostIp":host,"HostPort":"443"}]}
+        listener = host
+        test["HostConfig.NetworkMode"] = "bridge"
+        denied(d.preflight, lab, private)
+        test["HostConfig.NetworkMode"] = "host"
+        with patch.object(d, "run", lambda *args: "PID\n43" if args[0]=="docker" else fake_run(*args)):
+            denied(d.check_access, private)
+        with patch.object(d, "management", side_effect=ValueError) as reader:
+            d.check_access(private)
+            reader.assert_not_called()
+            write(NETBIRD_POLICY_MODE="api")
+            denied(d.check_access, private)
+            reader.assert_called_once()
+        write(NETBIRD_POLICY_MODE="auto")
+        denied(d.check_access, private)
+        write(NETBIRD_MANAGEMENT_HOST="")
+        cfg = d.check_access(private)
+        with patch("builtins.input", return_value=""):
+            denied(d.approve, cfg, False)
+            denied(d.approve, cfg | {"NETBIRD_POLICY_MODE":"api"}, True)
+        with patch("builtins.input", side_effect=["OWNER POLICY VERIFIED", "LIVE BOUNDARIES PASSED"]):
+            d.approve(cfg, True)
         for optional in (False, True):
             if optional:
                 write(PALTOOLS_AUTH_MODE="authentik", PALTOOLS_AUTHENTIK_UID="owner",
@@ -101,14 +127,29 @@ with tempfile.TemporaryDirectory() as work:
             model = render([deploy / "dashboard.compose"], env)
             assert list(model["services"]) == ["api"]
             api = model["services"]["api"]
-            assert not api.get("ports") and model["networks"]["private_proxy"]["external"]
+            assert not api.get("ports") and api["network_mode"] == "host" and not api.get("labels")
             assert api["read_only"] and api["cap_drop"] == ["ALL"]
             assert not any("docker.sock" in v["source"] or v["target"] == "/palworld" for v in api["volumes"])
-            labels = api["labels"]
-            assert labels["traefik.http.middlewares.paltools-owner.ipallowlist.sourcerange"] == owner + "/32"
-            prefix = "traefik.http.routers.paltools."
-            assert labels[prefix+"tls"] == "true" and labels[prefix+"entrypoints"] == "websecure"
-            assert labels[prefix+"middlewares"] == "paltools-owner,paltools-strip" + (",private-auth@file" if optional else "")
+            assert "NETBIRD_MANAGEMENT_HOST" not in api["environment"]
+            assert any(v["target"] == "/run/secrets/proxy" and v["read_only"] for v in api["volumes"])
+            proxy = lab / "proxy.key"
+            proxy.write_text("a"*64)
+            proxy.chmod(0o400)
+            with patch.object(d, "DYNAMIC", root):
+                installed = root / "paltools.yml"
+                installed.write_text(d.route(cfg, "a"*64))
+                installed.chmod(0o600)
+                d.verify_route(cfg, lab)
+                denied(d.verify_route, cfg | {"TRAEFIK_ENTRYPOINT":"changed"}, lab)
+                http = json.loads(installed.read_text())["http"]
+                router = http["routers"]["paltools"]
+                acme = json.loads(d.route(cfg | {"TRAEFIK_CERT_RESOLVER":"existing"}, "a"*64))
+                assert acme["http"]["routers"]["paltools"]["tls"] == {"certResolver":"existing"}
+                assert router["tls"] == {} and router["entryPoints"] == ["websecure"]
+                assert router["middlewares"] == ["paltools-owner","paltools-strip"] + (["private-auth@file"] if optional else []) + ["paltools-backend"]
+                assert http["middlewares"]["paltools-owner"]["ipAllowList"]["sourceRange"] == [owner + "/32"]
+                assert http["services"]["paltools"]["loadBalancer"]["servers"][0]["url"].endswith("//127.0.0.1:18765")
+                proxy.unlink()
 
     shutil.copy(module / "app.yaml", root)
     shutil.copy(module / ".env.example", root / ".env")

@@ -1,0 +1,21 @@
+{
+  "http": {
+    "routers": {
+      "paltools": {
+        "entryPoints": ["websecure"],
+        "rule": "Host(`paltools.example.com`)",
+        "tls": {},
+        "middlewares": ["paltools-owner", "paltools-strip", "paltools-backend"],
+        "service": "paltools"
+      }
+    },
+    "middlewares": {
+      "paltools-owner": {"ipAllowList": {"sourceRange": ["100.105.40.99/32"]}},
+      "paltools-strip": {"headers": {"customRequestHeaders": {"X-Authentik-Uid": "", "X-PalTools-Proxy": ""}}},
+      "paltools-backend": {"headers": {"customRequestHeaders": {"X-PalTools-Proxy": "GENERATED_BY_DASHBOARD_SH"}}}
+    },
+    "services": {
+      "paltools": {"loadBalancer": {"servers": [{"url": "http://localhost:18765"}]}}
+    }
+  }
+}
