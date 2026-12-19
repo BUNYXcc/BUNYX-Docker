@@ -2,7 +2,7 @@
 # Run beside app.yaml. Keep the original container stopped and intact.
 set -euo pipefail
 umask 077
-mode=${1:?Expected loader or admin}
+mode=${1:?Expected loader, palladium or admin}
 root=$(realpath -e "${2:?Expected private trial directory}")
 [[ $(basename "$root") =~ ^palworld-test-[a-zA-Z0-9]+$ ]] || {
   echo "Use the mktemp directory described in the runbook" >&2
@@ -17,7 +17,7 @@ if docker container inspect palworld-trial >/dev/null 2>&1; then
   exit 1
 fi
 
-[[ $mode == loader || $mode == admin ]] || { echo "Use loader or admin" >&2; exit 2; }
+[[ $mode == loader || $mode == palladium || $mode == admin ]] || { echo "Use loader, palladium or admin" >&2; exit 2; }
 export PALWORLD_MODE="$mode" PALWORLD_VERSION=v2.8.2-linux
 export PALWORLD_MEMORY=8g PALWORLD_CPUS=3
 export PALWORLD_TRIAL_PATH="$root/server"

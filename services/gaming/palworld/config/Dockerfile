@@ -34,4 +34,24 @@ RUN tar -xzf /tmp/admin.tar.gz -C ue4ss/Mods --strip-components=1 AdminCommands-
     && ln -sf /palworld/admin-bans.json bans.json \
     && echo 'AdminCommands : 1' > ../../../mods.txt
 
+# Only Palladium runs under UE4SS. Its modules are loaded through mods.list.
+FROM scratch AS palladium-files
+ARG RELEASE_HOST=github.com
+ARG RAW_HOST=raw.githubusercontent.com
+ADD --checksum=sha256:897e5d43993f4c6f64d094c449d0c89473061cd950196a7d0d1f60c9b324df1a https://${RELEASE_HOST}/argseby/Palladium/releases/download/palladium/Palladium-4.27.6.zip /framework.zip
+ADD --checksum=sha256:a17215481d3e053dbf3bb09007c9e8327f7f3d6f239da0bdbe199ad3b4a1f28c https://${RAW_HOST}/argseby/Palladium/2cdd24f8f0cfdd20f69f7cab873bb2f0e873d892/examples/lua/AdminCommands/mod.lua /give.lua
+
+FROM loader AS palladium
+RUN --mount=from=palladium-files,target=/assets --mount=type=bind,target=/config \
+    python3 -m zipfile -e /assets/framework.zip ue4ss/Mods \
+    && cp /config/palladium.sh . \
+    && sed -i '1a source ./palladium.sh; test "$?" = 0 || exit 1' start.sh \
+    && cd ue4ss/Mods \
+    && mkdir AdminCommands Bunyx Palladium/mods/{AdminCommands,Bunyx} \
+    && mkdir Palladium/mods/{AdminCommands,Bunyx}/generated \
+    && install -m 0644 /assets/give.lua AdminCommands/mod.lua \
+    && install -m 0644 /config/xp.lua Bunyx/mod.lua \
+    && printf 'AdminCommands\nBunyx\n' > Palladium/mods.list \
+    && echo 'Palladium : 1' > mods.txt
+
 FROM vanilla AS default

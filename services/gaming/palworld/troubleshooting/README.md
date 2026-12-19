@@ -2,6 +2,8 @@
 
 **Keep vanilla as the fallback.** The founder verified native gameplay and Xbox crossplay through the NetBird UDP Reverse Proxy. With v1.0.2 the banner appeared, then the process repeatedly aborted after about 30 seconds. Docker reported `OOMKilled=false`. No UE4SS log or game crash report was found. AdminCommands was absent. The exact failing stack on this host is unknown.
 
+**Subsequent founder tests** — the native GH1 preflight passed on the target host, 99/99 indices verified, UE4SS reached its event loop and Xbox gameplay worked in loader-only mode. The later [dkoz UDP stall](../admin/README.md#dkoz-udp-stall) cleared on returning to loader-only. Keep that working installation. The older crash analysis below concerns the superseded loader.
+
 ## What the source and upstream reports establish
 
 1. **Preload and timing.** The image starts its native launcher as steam. We apply `LD_PRELOAD` only to the final `PalServer.sh` invocation and its children. The [old entrypoint](https://github.com/BlackBookOfficial/ue4ss-linux-palworld/blob/4bf136e/UE4SS/src/main_linux.cpp) filters helpers, prints its banner, sleeps for 30 seconds and then constructs UE4SS. A banner establishes library entry. It says nothing about engine hooks. The fixed delay explains the timing better than an arbitrary scan timeout.
@@ -60,7 +62,7 @@ docker compose -f app.yaml config --quiet &&
 docker compose -f app.yaml up -d --no-deps --build --force-recreate palworld
 ```
 
-Verify the original world and ingress before testing anything else. If already on known-good vanilla, skip recovery.
+Verify the original world and ingress before testing anything else. If already on known-good vanilla or GH1 loader-only, skip recovery.
 
 ## Prepare a private copy
 
@@ -93,7 +95,7 @@ mkdir "$lab/server"
 cp -a "$live/." "$lab/server/"
 ```
 
-Record the printed path. In a fresh shell set `lab` to that exact directory. Never point a trial at live storage. The helper uses a different volume and image, disables automatic restart, and repeats the preflight. The `run` container publishes the original UDP ports. The same `.env` drives settings regeneration. Keep the base project on vanilla.
+Record the printed path. In a fresh shell set `lab` to that exact directory. Never point a trial at live storage. The helper uses a different volume and image, disables automatic restart, and repeats the preflight. The `run` container publishes the original UDP ports. The same `.env` drives settings regeneration. Leave the working base mode unchanged.
 
 ```bash
 bash trial.sh loader "$lab"
@@ -106,7 +108,7 @@ Expect `8589934592 8589934592 3000000000 no` and only the existing two UDP mappi
 
 ## Diagnose each stage
 
-Allow at least 90 seconds unless errors appear first. Keep logs private. Capture even an exited trial before removal. Set `stage=admin` for the second pass.
+Allow at least 90 seconds unless errors appear first. Keep logs private. Capture even an exited trial before removal. Set `stage=palladium` for the second pass.
 
 ```bash
 stage=loader
@@ -114,7 +116,7 @@ docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKi
 docker logs --timestamps --tail 5000 palworld-trial > "$lab/$stage-console.log" 2>&1
 workdir=$(docker inspect -f "{{.Config.WorkingDir}}" palworld-trial)
 docker cp "palworld-trial:$workdir/ue4ss/UE4SS.log" "$lab/$stage-UE4SS.log" || echo "No file log. Inspect early stderr."
-grep -Ei 'library path|deserializ|GUObjectArray|Kismet|FName|Event loop start|limited mode|REFUSED|sig=11|EnterChat_Receive|Hooks registered|abort|undefined symbol' "$lab/$stage-"*.log | tail -80 || true
+grep -Ei 'library path|deserializ|GUObjectArray|Kismet|FName|Event loop start|limited mode|REFUSED|sig=11|EnterChat_Receive|Palladium|AdminCommands|Bunyx|Hooks registered|abort|undefined symbol' "$lab/$stage-"*.log | tail -80 || true
 ```
 
 - Missing banner or wrong path — inspect the final launcher and mapped library on a running trial. Loader messages for shell helpers alone are insufficient.
@@ -133,19 +135,25 @@ docker exec -u steam palworld-trial bash -ec '
 '
 ```
 
-## Test AdminCommands and roll back
+## Try Palladium and return to GH1
 
-Only after a clean loader session, join with an unmodified Xbox through NetBird, check persistence and collect the loader logs. Stop and remove only the trial container. The copied world remains on disk.
+Use an isolated loader trial prepared above. If that trial is already running, reuse its exact private `lab` path and skip the copy. Keep the original stopped. With the trusted tester online, follow [Palladium authorization](../palladium/README.md#authorize-only-trusted-players) to identify the player and edit only the local allowlist. Collect the loader diagnostics. Stop and remove only the disposable container. This retains its copied game directory and runs the new target in its place.
 
 ```bash
 docker stop -t 120 palworld-trial
 docker rm palworld-trial
-bash trial.sh admin "$lab"
+bash trial.sh palladium "$lab"
 ```
 
-Repeat diagnostics with `stage=admin`. The pinned [dkoz entrypoint](https://github.com/dkoz/AdminCommands/blob/22ffb3916caa696f5246079bffdd4316b4ec5661/AdminCommands/Scripts/main.lua) prints its load message before delayed registration. Allow another 10 seconds for PalUtility. Verify `EnterChat_Receive`, `SpawNPCCallback` and `Hooks registered`. [AdminCommands issue #1](https://github.com/dkoz/AdminCommands/issues/1) describes a disabled async worker on another Linux build. GH1 starts that worker in [LuaMod.cpp](https://github.com/CptCappi/ue4ss-linux-palworld/blob/9b25d9f68c5c927d5ca6cd5dec951fa006a31b3f/UE4SS/src/Mod/LuaMod.cpp#L6294-L6298). If callbacks fail, capture errors before evaluating the [proposed scheduler change](https://github.com/dkoz/AdminCommands/pull/3). Do not assume an unanswered command had no effect.
+Repeat diagnostics with `stage=palladium` and perform the [Xbox acceptance checks](../palladium/README.md#xbox-acceptance-checks). Watch the receive queue both before joining and during commands. A running container or a registered hook is insufficient. Keep logs private. On a stall collect evidence before removal, then repeat the following commands to resume the **loader-only trial**. Never copy test rewards to the original world.
 
-Use the [command reference](../admin/README.md). Confirm a regular player can use `!help` but cannot grant items. Authenticate a trusted admin. On the disposable world try `!giveme Wood:1`, `!spawn SheepBall 1`, `!catch SheepBall 1`, `!exp 1`, `!god on` and `!god off` individually. Verify inventory, wild versus owned Pal, XP, actual damage immunity and restoration. Confirm Xbox reconnect and save integrity. Record client versions and memory. Stop on any regression.
+```bash
+docker stop -t 120 palworld-trial
+docker rm palworld-trial
+bash trial.sh loader "$lab"
+```
+
+If no trial container was created, skip stop and removal. The preflight must still pass for the loader trial.
 
 **Rollback after either trial** — collect diagnostics first. Skip the trial stop/removal if no trial exists. The original volume was never migrated. Do not copy trial progress back.
 
@@ -156,7 +164,7 @@ if docker container inspect palworld-trial >/dev/null 2>&1; then
 fi
 ```
 
-Resume the verified vanilla container. If the original was still a failing modded container, follow [immediate vanilla recovery](#immediate-vanilla-recovery) instead.
+Resume the original verified vanilla or loader-only container. If the original was still a failing modded container, follow [immediate vanilla recovery](#immediate-vanilla-recovery) instead.
 
 ```bash
 docker start palworld
@@ -164,18 +172,8 @@ docker inspect -f '{{range .Mounts}}{{if eq .Destination "/palworld"}}{{.Name}}{
 docker port palworld
 ```
 
-Compare the volume name with `$volume`, confirm the original world and Xbox join, and verify no preload banner appears. If the original save itself needs recovery, use the [offline restore procedure](../operations/README.md#restore-and-rollback).
+Compare the volume name with `$volume`, confirm the original world and Xbox join, and verify the expected mode. Only vanilla should lack a preload banner. If the original save itself needs recovery, use the [offline restore procedure](../operations/README.md#restore-and-rollback).
 
-## Enable only after sign-off
+## Mode selection
 
-Remain on vanilla until both trials pass on the target game build and an administrator approves the change. To enable the tested mode later, remove the stopped trial as above, take a fresh offline backup of the original as described in [operations](../operations/README.md), and verify the same build and volume. These commands assume the explicit `PALWORLD_MODE=vanilla` line in the local environment and the pinned v2.8.2-linux image. No trial data is imported.
-
-```bash
-unset PALWORLD_MODE
-grep -qx 'PALWORLD_MODE=vanilla' .env &&
-sed -i 's/^PALWORLD_MODE=vanilla$/PALWORLD_MODE=admin/' .env &&
-docker compose -f app.yaml config --quiet &&
-docker compose -f app.yaml up -d --no-deps --build --force-recreate palworld
-```
-
-Verify the same hook markers and restart behavior again. Use immediate vanilla recovery for a regression. To undo in-game changes, restore the matching pre-change backup while stopped.
+`PALWORLD_MODE=palladium` selects the independent experimental image. The trial helper sets the build target for that run only. Neither the local base mode nor the original server volume needs to change. Keep Palladium confined to the copy until the administrator verifies access controls, Xbox play, grants and rollback. The old `admin` target is retained for investigation only.

@@ -2,7 +2,7 @@
 
 Host four players on a native Linux x86-64 dedicated server. The default is **listed and password protected** so Xbox players can find it. No client downloads beyond the unmodified game are required. Start with vanilla. The optional Linux mod path is experimental.
 
-**Existing NetBird installation** — follow the [incident, trial and rollback runbook](troubleshooting/README.md) before changing modes. The founder verified vanilla 1.1.0.106683 and unmodified Xbox crossplay through the existing NetBird UDP Reverse Proxy. Linux UE4SS v1.0.2 repeatedly aborted before AdminCommands was enabled. Keep vanilla as the operational baseline.
+**Existing NetBird installation** — follow the [incident, trial and rollback runbook](troubleshooting/README.md) before changing modes. The founder verified vanilla 1.1.0.106683 and unmodified Xbox crossplay through the existing NetBird UDP Reverse Proxy. GH1 loader-only also passed Xbox gameplay on this host. The dkoz `admin` mode stalled UDP processing. Use the separate [Palladium administration trial](palladium/README.md) on a copy. Keep the working loader and vanilla fallback available.
 
 ## Founder deployment checklist
 
@@ -11,7 +11,7 @@ Host four players on a native Linux x86-64 dedicated server. The default is **li
 - [ ] Start vanilla and confirm the Steam installation, world creation, save and restart. Check actual limits and watch memory through a busy session.
 - [ ] Use the existing NetBird UDP ingress. From outside the LAN verify Xbox discovery, wrong-password rejection, successful join, simultaneous Steam join and persistence after reconnect. Verify both admin TCP ports are unreachable.
 - [ ] Restore an offline backup on isolated storage. Record the image ID, game build, settings and working client versions.
-- [ ] If needed, test loader then admin on a disposable copy. Confirm ordinary players cannot grant items, then check a single grant, catch and XP award as admin. Revert to vanilla on any regression.
+- [ ] After loader-only, test `palladium` on a disposable copy. Confirm guest denials, then verify an item grant, a Pal spawn, XP and Xbox reconnection. Revert to loader-only on a regression.
 - [ ] Confirm the intended audience before opening admission. Leave the public override off for private play.
 
 ## Prepare the module
@@ -104,4 +104,4 @@ See [maintenance and rollback](operations/README.md) and the [administrator comm
 
 Run `python3 validate.py` from this folder for offline model checks and `python3 tests/validate.py` from the repository root for the catalog matrix. Both use disposable values.
 
-The cloud tests built the revised Linux loader and admin images, checked relocations and exercised the image entrypoint with a stand-in launcher. The native self-read preflight failed in this cloud environment. No Unreal or Xbox session ran here. See the [evidence and remaining checks](troubleshooting/README.md).
+The cloud tests built the revised Linux loader and admin images, checked relocations and exercised the image entrypoint with a stand-in launcher. The native self-read preflight failed in this cloud environment. The isolated Palladium image and Lua dispatch tests use a stand-in launcher and mocked engine operations. No Unreal or Xbox session ran in the cloud. See the [evidence and remaining checks](troubleshooting/README.md).

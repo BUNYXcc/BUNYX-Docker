@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert env["CROSSPLAY_PLATFORMS"] == "(Steam,Xbox,PS5,Mac)"
     assert env["RCON_ENABLED"] == "False" and env["IS_PVP"] == "False"
     assert env["AUTO_UPDATE_ENABLED"] == env["UPDATE_ON_BOOT"] == "false"
-    for mode in ("loader", "admin"):
+    for mode in ("loader", "admin", "palladium"):
         custom = render("app.yaml", PALWORLD_MODE=mode, PALWORLD_MEMORY="14g", **credentials)
         assert custom["build"]["target"] == mode
         assert int(custom["mem_limit"]) == int(custom["memswap_limit"]) == 14 * 2**30
@@ -53,7 +53,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert public["environment"]["SERVER_PASSWORD"] == ""
     assert public["environment"]["ADMIN_PASSWORD"] == "dummy-admin"
     assert public["ports"] == service["ports"]
-    for mode in ("loader", "admin"):
+    for mode in ("loader", "admin", "palladium"):
         trial = render("app.yaml", "overrides/trial.yaml", **credentials,
                        PALWORLD_MODE=mode,
                        PALWORLD_TRIAL_VOLUME="palworld-check", PALWORLD_TRIAL_PATH=folder)
