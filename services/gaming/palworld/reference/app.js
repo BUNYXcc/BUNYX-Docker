@@ -5,9 +5,9 @@ const data = window.PT_DATA;
 const commands = {
     '!give': ['Give item', 'items', 'Quantity', 9999, 1000, 'Grants items to the chosen player. Check inventory space first.'],
     '!pal.spawn': ['Spawn wild Pal', 'pals', 'Level', 100, 50, 'Spawns a wild Pal near the player. It remains unowned.'],
-    '!xp': ['Grant XP', null, 'XP amount', 100000, 1000, 'Previously verified. A later Xbox trial prompted for native admin authentication. Stop if prompted. Check XP before retrying. Keep other players away.'],
+    '!xp': ['Grant XP', null, 'XP amount', 100000, 1000, 'Request XP near the player. Keep others away and check party XP. Stop if prompted to authenticate.'],
     '!help': ['Show help', null, null, 0, 0, 'Lists commands available to the person entering it.'],
-    '!pal.give': ['Grant owned Pal', 'pals', 'Level', 100, 50, 'Xbox trial crashed the server. Keep the working Palladium fallback.']
+    '!pal.give': ['Grant owned Pal', 'pals', 'Level', 100, 50, 'Experimental command. Unavailable pending future development.']
 };
 const featured = {
     items: ['Wood','Stone','Pal_crystal_S','PalSphere','Money','Berries','CopperOre','Arrow','CopperIngot','Milk','Quartz','Egg','Sulfur','PalSphere_Mega','Coal','PalCrystal_Ex'],
@@ -46,10 +46,10 @@ function remember(d) {
 const labels = {items:'Items',pals:'Pals',commands:'Commands',favorites:'Favorites',recent:'Recent'};
 const icons = {items:'items',pals:'pals',commands:'docs',favorites:'star',recent:'clock'};
 const pageSize=24, narrow=matchMedia('(max-width: 880px)');
-let view='items', action='!give', target='@me', page=0, query='', category='', work='', sort='', timer;
+let view='items', action='!give', target='@me', page=0, query='', category='', element='', work='', sort='', timer;
 const amounts=Object.fromEntries(Object.entries(commands).map(([k,v])=>[k,v[4]]));
 const btn = (label,fn,cls='',...content)=>el('button',{class:cls,'aria-label':label,title:label,onclick:fn},...content);
-const tag = name => el('span',{class:'badge '+(['!pal.give','!xp'].includes(name)?'experimental':'')},name==='!pal.give'?'Failed trial':name==='!xp'?'XP under review':'Xbox verified');
+const tag = name => el('span',{class:'badge '+(['!pal.give','!xp'].includes(name)?'experimental':'')},name==='!pal.give'?'Unavailable':name==='!xp'?'XP under review':'Xbox verified');
 const number = n => n.toLocaleString('en-US');
 const keyName = d => d.name || d.id;
 const sheet = $('#sheet'), toast = $('#toast');
@@ -80,7 +80,7 @@ function choose(d,cmd) {
     if (d) {
         selected[d.kind]=d;
         remember(d);
-        action=cmd || (d.kind==='items'?'!give':action==='!pal.give'?'!pal.give':'!pal.spawn');
+        action=cmd || (d.kind==='items'?'!give':'!pal.spawn');
     } else action=cmd;
     draw();
     build(true);
@@ -100,13 +100,27 @@ function card(d) {
     const active=selected[commands[action][1]]===d;
     return box('card'+(active?' active':''),
         btn(keyName(d)+' · '+d.id,()=>choose(d),'entry',art(d.kind,d),
-            el('strong',{},keyName(d)),el('code',{},d.id)),
+            el('strong',{},keyName(d))),
+        btn('Copy ID '+d.id,()=>{remember(d);copy(d.id);},'quick',el('code',{},d.id),icon('copy')),
         star(d));
 }
+const examples = {
+    '!give': ['@player itemID quantity', '!give @me Wood 1000'],
+    '!pal.spawn': ['@player speciesID level', '!pal.spawn @me SheepBall 50'],
+    '!xp': ['@player amount', '!xp @me 1000'],
+    '!help': ['', '!help']
+};
 function commandCard(cmd) {
     const [name,kind,,,,hint]=commands[cmd];
-    return btn(name,()=>choose(kind?selected[kind]:null,cmd),'reference'+(cmd===action?' active':''),
+    const example=examples[cmd];
+    const card=btn(name,()=>choose(kind?selected[kind]:null,cmd),'reference'+(cmd===action?' active':''),
         box('line',el('code',{},cmd),tag(cmd)),el('strong',{},name),el('p',{},hint));
+    if (example) {
+        const [args,line]=example;
+        if(args) card.append(el('code',{class:'syntax'},cmd+' '+args));
+        card.append(el('code',{class:'example'},line));
+    } else card.disabled=true;
+    return card;
 }
 function build(open=false) {
     const panel=$('#builder');
@@ -115,7 +129,7 @@ function build(open=false) {
     const dest=narrow.matches?sheet:panel;
     const [name,kind,label,max,,hint]=commands[action];
     const d=selected[kind];
-    const mode=dropdown('Command',Object.entries(commands).map(([cmd,[title]])=>[cmd,title+'   '+cmd]),action,cmd=>{
+    const mode=dropdown('Command',Object.entries(commands).filter(([cmd])=>examples[cmd]).map(([cmd,[title]])=>[cmd,title+'   '+cmd]),action,cmd=>{
         action=cmd;draw();build();
     });
     const heading=box('line',box('title',icon('docs'),'Command generator'),
@@ -131,8 +145,7 @@ function build(open=false) {
     },'primary',icon('copy'),'Copy command');
     const generate=()=>{
         let reason='';
-        if (action==='!pal.give') reason='Disabled after a server crash.';
-        else if (label && !/^@[^@\s=\[\]\x00-\x1f]+$/u.test(target)) reason='Use @me or a single online @Name.';
+        if (label && !/^@[^@\s=\[\]\x00-\x1f]+$/u.test(target)) reason='Use @me or a single online @Name.';
         else if (label && (!/^[1-9]\d*$/.test(quantity.value) || Number(quantity.value)>max))
             reason='Enter a whole number from 1 to '+number(max)+'.';
         output.textContent=reason?'':label?[action,target,d?.id,quantity.value].filter(Boolean).join(' '):action;
@@ -171,6 +184,7 @@ function draw() {
     const all=stored[view]?stored[view].map(k=>index.get(k)):data[view];
     const q=query.toLowerCase().trim();
     const rows=all.filter(d=>(!category || [d.category,d.variant,d.kind].includes(category))
+        && (!element || d.elements.includes(element))
         && (!work || d.work?.[work]>0)
         && (!q || [keyName(d),d.id].some(v=>v.toLowerCase().includes(q))));
     if (sort) rows.sort((a,b)=>sort==='name'?keyName(a).localeCompare(keyName(b),'en'):a.id.localeCompare(b.id,'en'));
@@ -196,13 +210,13 @@ function draw() {
 function navigate(next,keep=false) {
     if (sheet.open) sheet.close();
     view=next;
-    query=category=work=sort='';
+    query=category=element=work=sort='';
     page=0;
     if (!keep) action=next==='pals'?'!pal.spawn':next==='commands'?'!help':'!give';
     document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
     $('h1').textContent=({items:'Item catalogue',pals:'Pal catalogue',commands:'Command reference'})[view]||labels[view];
-    $('#summary').textContent=({items:'Browse items and build chat commands.',pals:'Find species by name, ID or work suitability.',
-        commands:'Three verified commands, XP under review and one disabled grant.',favorites:'Starred items and Pals saved in this browser.',recent:'Your last 24 selections on this device.'})[view];
+    $('#summary').textContent=({items:'Browse items and build chat commands.',pals:'Filter by element and work suitability.',
+        commands:'Use @me for yourself or @Name for another player.',favorites:'Starred items and Pals saved in this browser.',recent:'Your last 24 selections on this device.'})[view];
     const filters=$('#filters');
     filters.replaceChildren();
     if (view!=='commands') {
@@ -213,7 +227,10 @@ function navigate(next,keep=false) {
         filters.append(dropdown(view==='items'?'Category':'Type',options(view==='items'?'All categories':view==='pals'?'All variants':'All types',
             view==='items'?data.items.map(d=>d.category):view==='pals'?data.pals.map(d=>d.variant):['items','pals']),
             '',v=>{category=v;page=0;draw();}));
-        if(view==='pals') filters.append(dropdown('Work suitability',options('All work skills',data.pals.flatMap(d=>Object.keys(d.work))),
+        if(view==='pals') filters.append(
+            dropdown('Element',options('All elements',data.pals.flatMap(d=>d.elements)),
+                '',v=>{element=v;page=0;draw();}),
+            dropdown('Work suitability',options('All work skills',data.pals.flatMap(d=>Object.keys(d.work))),
             '',v=>{work=v;page=0;draw();}));
     }
     draw();build();window.scrollTo(0,0);

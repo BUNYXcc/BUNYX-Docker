@@ -49,7 +49,7 @@ def check(browser, width):
     locate("#pages button").last.click()
     assert "Page 2 " in locate("#pages").inner_text()
     locate('[aria-label="Category"]').select_option("Pal Spheres")
-    assert locate(".entry code").first.inner_text() == "PalSphere"
+    assert locate(".quick code").first.inner_text() == "PalSphere"
     tab("items")
     search.fill("pal_crystal_s")
     assert locate(".entry strong").first.inner_text() == "Paldium Fragment"
@@ -65,14 +65,17 @@ def check(browser, width):
     fits()
     tab("pals")
     locate('[aria-label="Work suitability"]').select_option("Farming")
+    fits()
     search.fill("lamball")
-    assert locate(".entry code").first.inner_text() == "SheepBall"
+    locate('[aria-label="Element"]').select_option("Fire")
+    assert locate(".entry").count() == 0
+    locate('[aria-label="Element"]').select_option("Neutral")
+    locate(".quick").first.click()
+    assert page.evaluate("window.copied") == "SheepBall"
+    assert locate(".quick code").first.inner_text() == "SheepBall"
     locate(".entry").first.click()
     assert output.inner_text() == "!pal.spawn @me SheepBall 50"
-    panel.locator("select").select_option("!pal.give")
-    assert panel.locator(".experimental").is_visible()
-    assert not output.inner_text() and panel.locator(".primary").is_disabled()
-    panel.locator("select").select_option("!pal.spawn")
+    assert not panel.locator('option[value="!pal.give"]').count()
     panel.locator('[aria-label="Recipient"]').fill("@two names")
     assert panel.locator(".primary").is_disabled()
     panel.locator('[aria-label="Recipient"]').fill("@Alex")
@@ -82,16 +85,16 @@ def check(browser, width):
     tab("pals")
     search.fill("BOSS_SheepBall")
     locate(".entry").first.click()
-    panel.locator("select").select_option("!pal.give")
-    assert panel.locator(".primary").is_disabled()
     page.reload()
     tab("favorites")
-    assert locate(".entry code").all_text_contents() == ["Wood"]
+    assert locate(".quick code").all_text_contents() == ["Wood"]
     tab("recent")
-    assert locate(".entry code").all_text_contents() == ["BOSS_SheepBall", "SheepBall", "Wood"]
+    assert locate(".quick code").all_text_contents() == ["BOSS_SheepBall", "SheepBall", "Wood"]
     tab("commands")
     fits()
-    assert locate(".reference .badge").all_text_contents() == ["Xbox verified"] * 2 + ["XP under review", "Xbox verified", "Failed trial"]
+    assert locate(".reference .badge").all_text_contents() == ["Xbox verified"] * 2 + ["XP under review", "Xbox verified", "Unavailable"]
+    assert locate(".reference").last.is_disabled()
+    assert locate(".example").all_text_contents() == ["!give @me Wood 1000", "!pal.spawn @me SheepBall 50", "!xp @me 1000", "!help"]
     locate(".reference").filter(has_text="Grant XP").click()
     assert output.inner_text() == "!xp @me 1000"
     panel.locator("select").select_option("!help")

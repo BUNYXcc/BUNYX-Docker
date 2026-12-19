@@ -2,7 +2,7 @@
 
 Extract the whole folder and open **index.html** in a modern browser with JavaScript enabled. Keep the styles, scripts, versioned data and notices together. A downloaded copy works without a connection. Visiting a hosted URL alone doesn't install an offline copy.
 
-Choose an item or Pal to open the generator. Search English names or internal IDs, narrow items by category and filter Pals by variant and work suitability. Use the star to save favorites. Favorites and the latest 24 selections stay in local browser storage for this origin. File storage varies by browser and path. If storage is blocked, selections last for this tab only. Clearing site data removes them.
+Choose an item or Pal to open the generator. Search English names or internal IDs, narrow items by category and filter Pals by variant, element and work suitability. Use the star to save favorites. Favorites and the latest 24 selections stay in local browser storage for this origin. File storage varies by browser and path. If storage is blocked, selections last for this tab only. Clearing site data removes them.
 
 Choose **Commands** for the full list. Click an ID or **Copy command** to copy text. When clipboard access is blocked, copy the selected text manually. No command is sent. Paste one line into game chat as an authorized administrator, wait at least two seconds and check the effect before repeating. Prefer `@me` or use a unique online `@Name` without spaces.
 
@@ -12,9 +12,9 @@ Choose **Commands** for the full list. Click an ID or **Copy command** to copy t
 | `!give @me Wood 1000` | Xbox verified | Give items |
 | `!pal.spawn @me SheepBall 50` | Xbox verified | Spawn a wild Lamball |
 | `!xp @me 1000` | Previously verified, under review | Stop on a native admin prompt. Check actual XP and party effects before retrying |
-| `!pal.give @me SheepBall 50` | Experimental, disabled | Failed Xbox trial at 8869e8a terminated the server. Do not run |
+| `!pal.give` | Unavailable | Pending future development |
 
-The owner confirmed the first four examples with unmodified Xbox clients, GH1 and Palladium 4.27.6 on Linux build 27199143. The badge describes the command, not every ID, quantity or target. The generator limits items to 1–9,999, levels to 1–100 and XP to 1–100,000. Actual game limits may be lower. Special forms and unused records are included for reference. The catalogue identifies 322 ordinary candidates. Owned command generation is disabled. Only the game can check permissions, storage and delivery.
+The owner confirmed the first four examples with unmodified Xbox clients, GH1 and Palladium 4.27.6 on Linux build 27199143. The badge describes the command, not every ID, quantity or target. The generator limits items to 1–9,999, levels to 1–100 and XP to 1–100,000. Actual game limits may be lower. Special forms and unused records are included for reference. Owned command generation is disabled. Only the game can check permissions, storage and delivery.
 
 ## Hosting
 
