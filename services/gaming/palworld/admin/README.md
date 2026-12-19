@@ -1,5 +1,7 @@
 # Palworld administrator commands
 
+Use the [Palladium command reference](../palladium/README.md) for the working BUNYX-01 deployment. For trial-only aliases, capture, editing, technology, base reports and search see [BUNYX PalTools](../paltools/README.md#play-and-administer). Neither uses the slash-command password for authorization.
+
 Use in-game chat on an unmodified client. For a trusted administrator enter `/AdminPassword <admin-password>` as a slash command. Substitute the secret locally, never in ordinary chat or screenshots. A keyboard-capable PC admin can manage a session with Xbox players. Console chat input, filtering, platform IDs and command delivery need separate testing.
 
 ## Built-in commands

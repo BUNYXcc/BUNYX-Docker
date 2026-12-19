@@ -4,9 +4,12 @@ services:
     image: bunyx-palworld-trial:local
     pull_policy: never
     restart: "no"
+    # Only trial.sh can publish verified bindings from the stopped server.
+    ports: !reset []
     environment:
       LOG_FILTER_ENABLED: "false"
       UE4SS_DEBUG: "1"
+      ENABLE_GAMEDATA_API: "${PALWORLD_TRIAL_GAMEDATA:-false}"
       MOD_UPDATE_ON_BOOT: "false"
       MOD_UPDATE_CRON_EXPRESSION: ""
     logging:
@@ -25,3 +28,9 @@ volumes:
       type: none
       o: bind
       device: ${PALWORLD_TRIAL_PATH:?Use trial.sh}
+
+networks:
+  palworld_network:
+    driver: !reset null
+    external: true
+    name: ${PALWORLD_TRIAL_NETWORK:?Use trial.sh}

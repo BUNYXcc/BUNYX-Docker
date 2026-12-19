@@ -21,13 +21,17 @@ with tempfile.TemporaryDirectory() as folder:
             args.extend(["-f", file])
         result = subprocess.run(
             args + ["config", "--format", "json"], cwd=root, capture_output=True,
-            text=True, env={"PATH": os.environ["PATH"], "HOME": os.environ["HOME"], **values}
+            text=True, env={**{k: os.environ[k] for k in ("PATH", "HOME", "DOCKER_CONFIG") if k in os.environ}, **values}
         )
         if missing:
             assert result.returncode and missing in result.stderr, missing
             return
         result.check_returncode()
-        return json.loads(result.stdout)["services"]["palworld"]
+        model = json.loads(result.stdout)
+        if "overrides/trial.yaml" in files:
+            net = model["networks"]["palworld_network"]
+            assert net["name"] == "existing-private-bridge" and net["external"] and not net.get("ipam")
+        return model["services"]["palworld"]
 
     credentials = dict(PALWORLD_PASSWORD="dummy-game", PALWORLD_ADMIN_PASSWORD="dummy-admin")
     for key in credentials:
@@ -45,7 +49,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert env["CROSSPLAY_PLATFORMS"] == "(Steam,Xbox,PS5,Mac)"
     assert env["RCON_ENABLED"] == "False" and env["IS_PVP"] == "False"
     assert env["AUTO_UPDATE_ENABLED"] == env["UPDATE_ON_BOOT"] == "false"
-    for mode in ("loader", "admin", "palladium"):
+    for mode in ("loader", "admin", "palladium", "paltools"):
         custom = render("app.yaml", PALWORLD_MODE=mode, PALWORLD_MEMORY="14g", **credentials)
         assert custom["build"]["target"] == mode
         assert int(custom["mem_limit"]) == int(custom["memswap_limit"]) == 14 * 2**30
@@ -53,16 +57,94 @@ with tempfile.TemporaryDirectory() as folder:
     assert public["environment"]["SERVER_PASSWORD"] == ""
     assert public["environment"]["ADMIN_PASSWORD"] == "dummy-admin"
     assert public["ports"] == service["ports"]
-    for mode in ("loader", "admin", "palladium"):
+    for mode in ("loader", "admin", "palladium", "paltools"):
         trial = render("app.yaml", "overrides/trial.yaml", **credentials,
-                       PALWORLD_MODE=mode,
+                       PALWORLD_MODE=mode, PALWORLD_TRIAL_NETWORK="existing-private-bridge",
+                       PALWORLD_TRIAL_GAMEDATA="true" if mode == "paltools" else "false",
                        PALWORLD_TRIAL_VOLUME="palworld-check", PALWORLD_TRIAL_PATH=folder)
         assert trial["build"]["args"]["VERSION"] == "v2.8.2-linux" and trial["build"]["target"] == mode
-        assert trial["restart"] == "no" and trial["ports"] == service["ports"]
+        assert trial["restart"] == "no" and not trial.get("ports")
         assert trial["image"] == "bunyx-palworld-trial:local"
         assert [(v["source"], v["target"]) for v in trial["volumes"]] == [("palworld-trial", "/palworld")]
         assert trial["environment"]["MOD_UPDATE_ON_BOOT"] == "false"
         assert trial["environment"]["LOG_FILTER_ENABLED"] == "false"
+        assert trial["environment"]["ENABLE_GAMEDATA_API"] == ("true" if mode == "paltools" else "false")
+        assert "PALTOOLS_TRIAL" not in trial["environment"]
         for key in ("cpus", "mem_limit", "memswap_limit", "mem_reservation"):
             assert service[key] == trial[key]
     print("Palworld Compose checks passed")
+
+    # Exercise trial.sh against a fake Docker CLI. No real host, container,
+    # production mount or .env is used by these cases.
+    shutil.copy(source / "trial.sh", root)
+    (root / "config/check-loader.py").touch()
+    lab = root / "palworld-test-synthetic"
+    server = lab / "server"
+    live = root / "original"
+    live.mkdir()
+    (server / "Pal/Saved/SaveGames").mkdir(parents=True)
+    (server / "PalServer.sh").touch(mode=0o700)
+    (server / "steamapps").mkdir()
+    manifest = server / "steamapps/appmanifest_2394010.acf"
+    manifest.write_text('"buildid" "27199143"')
+    fake = root / "docker"
+    fake.write_text('''#!/bin/bash
+case "$*" in
+  "container inspect palworld-trial"|"volume inspect palworld-test-synthetic") exit 1 ;;
+  "inspect "*Status*) echo "$STATE" ;;
+  "inspect "*Mounts*) echo original ;;
+  "volume inspect "*) echo "$LIVE" ;;
+  "inspect "*NetworkSettings*) echo "$BRIDGE" ;;
+  "network inspect "*) echo bridge ;;
+  "inspect "*QUERY_PORT*) echo QUERY_PORT=27016 ;;
+  "inspect "*PUBLIC_PORT*) echo PUBLIC_PORT=8212 ;;
+  "inspect "*PortBindings*) echo "$BINDINGS" ;;
+  "compose "*build*) exit 0 ;;
+  "run --rm "*) exit "$CHECK" ;;
+  "compose "*run*)
+    echo "$PALWORLD_TRIAL_NETWORK $PALWORLD_MEMORY $PALWORLD_RESERVATION $PALWORLD_CPUS" > started
+    echo "$*" >> started ;;
+  *) exit 1 ;;
+esac
+''')
+    fake.chmod(0o700)
+    game = "8211/udp|100.100.2.3|8212"
+    ports = game + "\n27016/udp|192.168.1.2|27018"
+
+    def launch(mode="paltools", accept=False, **overrides):
+        started = root / "started"
+        started.unlink(missing_ok=True)
+        env = dict(PATH=folder, STATE="exited", LIVE=str(live), BRIDGE="private-net", CHECK="0", BINDINGS=ports)
+        # Only the stub may resolve as docker. Shell utilities come from the host.
+        env["PATH"] += os.pathsep + os.environ["PATH"]
+        result = subprocess.run(["bash", "trial.sh", mode, lab], cwd=root, capture_output=True,
+                                env={**env, **overrides})
+        assert (result.returncode == 0) == started.exists() == accept, result.stderr
+        if accept:
+            command = started.read_text()
+            assert command.startswith("private-net 8g 4g 3\n")
+            assert "--service-ports" not in command
+            assert ("-e PALTOOLS_TRIAL=true" in command) == (mode == "paltools")
+            return command
+
+    assert "--publish 192.168.1.2:27018:27016/udp" in launch(accept=True)
+    single = launch(accept=True, BINDINGS=game)
+    assert single.count("--publish") == 1 and "--publish 100.100.2.3:8212:8211/udp" in single
+    launch("palladium", accept=True, BINDINGS="8211/udp||8212")
+    launch(STATE="running")
+    launch(LIVE=str(server))
+    saved = server / "Pal/Saved"
+    link = saved / "shared"
+    link.symlink_to(live)
+    launch()
+    link.unlink()
+    link.hardlink_to(manifest)
+    launch()
+    link.unlink()
+    launch(CHECK="1")
+    launch(BRIDGE="bridge")
+    launch(BRIDGE="private-net\nextra-net")
+    for unsafe in ("8211/udp||8212", "8211/udp|0.0.0.0|8212", "8211/udp|8.8.8.8|8212",
+                   ports + "\n8212/tcp|127.0.0.1|8212", ports + "\n" + game, "27016/udp|127.0.0.1|27016"):
+        launch(BINDINGS=unsafe)
+    print("Palworld isolated trial checks passed")

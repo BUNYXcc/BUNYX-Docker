@@ -1,0 +1,8 @@
+**
+!api
+!api/server.py
+!web
+!web/*.js
+!web/*.css
+!web/index.html
+web/art

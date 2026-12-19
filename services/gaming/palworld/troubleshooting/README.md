@@ -1,6 +1,6 @@
 # Native UE4SS on Palworld 1.1.0.106683
 
-**Keep vanilla as the fallback.** The founder verified native gameplay and Xbox crossplay through the NetBird UDP Reverse Proxy. With v1.0.2 the banner appeared, then the process repeatedly aborted after about 30 seconds. Docker reported `OOMKilled=false`. No UE4SS log or game crash report was found. AdminCommands was absent. The exact failing stack on this host is unknown.
+**Current recommendation** — preserve the [confirmed Palladium installation](../palladium/README.md) and use [PalTools only on a trial copy](../paltools/README.md). Keep vanilla as a recovery option. The following incident predates the working setup. The founder verified native gameplay and Xbox crossplay through the NetBird UDP Reverse Proxy. With v1.0.2 the banner appeared, then the process repeatedly aborted after about 30 seconds. Docker reported `OOMKilled=false`. No UE4SS log or game crash report was found. AdminCommands was absent. The exact failing stack on this host is unknown.
 
 **Subsequent founder tests** — the native GH1 preflight passed on the target host, 99/99 indices verified, UE4SS reached its event loop and Xbox gameplay worked in loader-only mode. The later [dkoz UDP stall](../admin/README.md#dkoz-udp-stall) cleared on returning to loader-only. Keep that working installation. The older crash analysis below concerns the superseded loader.
 
@@ -62,7 +62,7 @@ docker compose -f app.yaml config --quiet &&
 docker compose -f app.yaml up -d --no-deps --build --force-recreate palworld
 ```
 
-Verify the original world and ingress before testing anything else. If already on known-good vanilla or GH1 loader-only, skip recovery.
+Verify the original world and ingress before testing anything else. Skip recovery on a known-good server. The generic base file publishes wildcard UDP bindings. Never recreate an installation with private port or subnet overrides from the base file alone.
 
 ## Prepare a private copy
 
@@ -104,7 +104,7 @@ docker port palworld-trial
 docker stats --no-stream palworld-trial
 ```
 
-Expect `8589934592 8589934592 3000000000 no` and only the existing two UDP mappings. Ensure NetBird still targets the same Docker host and ports. If ingress depends on the original container identity, stop the trial and keep the existing route unchanged.
+Expect `8589934592 8589934592 3000000000 no` and only the original UDP mappings. Ensure NetBird still targets the same Docker host and ports. If ingress depends on the original container identity, stop the trial and keep the existing route unchanged.
 
 ## Diagnose each stage
 
@@ -164,7 +164,7 @@ if docker container inspect palworld-trial >/dev/null 2>&1; then
 fi
 ```
 
-Resume the original verified vanilla or loader-only container. If the original was still a failing modded container, follow [immediate vanilla recovery](#immediate-vanilla-recovery) instead.
+Resume the original verified Palladium, vanilla or loader-only container. If the original was still a failing modded container, follow [immediate vanilla recovery](#immediate-vanilla-recovery) instead.
 
 ```bash
 docker start palworld
@@ -176,4 +176,4 @@ Compare the volume name with `$volume`, confirm the original world and Xbox join
 
 ## Mode selection
 
-`PALWORLD_MODE=palladium` selects the independent experimental image. The trial helper sets the build target for that run only. Neither the local base mode nor the original server volume needs to change. Keep Palladium confined to the copy until the administrator verifies access controls, Xbox play, grants and rollback. The old `admin` target is retained for investigation only.
+The confirmed `palladium` target retains both original modules. The separate `paltools` target inherits its pins, replaces its module list and requires the trial entry guard. Keep `admin` for dkoz investigation only. The helper uses the existing bridge and stopped container’s UDP settings, supports a single private game binding plus optional query binding, and leaves the original container intact.

@@ -54,4 +54,7 @@ RUN --mount=from=palladium-files,target=/assets --mount=type=bind,target=/config
     && printf 'AdminCommands\nBunyx\n' > Palladium/mods.list \
     && echo 'Palladium : 1' > mods.txt
 
+FROM palladium AS paltools
+RUN --mount=type=bind,target=/config bash /config/paltools/install.sh
+
 FROM vanilla AS default

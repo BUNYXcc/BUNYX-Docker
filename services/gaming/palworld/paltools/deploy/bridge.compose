@@ -1,0 +1,11 @@
+# Trial-only game attachment. The API has no access to /palworld.
+services:
+  palworld:
+    environment:
+      PALTOOLS_BRIDGE: /bridge
+    volumes:
+      - type: bind
+        source: ${PALTOOLS_MAILBOX:?Use trial.sh}
+        target: /bridge
+        bind:
+          create_host_path: false
