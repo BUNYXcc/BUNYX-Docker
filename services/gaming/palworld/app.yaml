@@ -1,0 +1,55 @@
+services:
+  palworld:
+    build:
+      context: ./config
+      target: ${PALWORLD_MODE:-vanilla}
+      args:
+        VERSION: ${PALWORLD_VERSION:-v2.8.2-linux}
+    container_name: palworld
+    restart: unless-stopped
+    stop_grace_period: 2m
+
+    cpus: "${PALWORLD_CPUS:-3}"
+    mem_limit: ${PALWORLD_MEMORY:-8g}
+    mem_reservation: ${PALWORLD_RESERVATION:-4g}
+    memswap_limit: ${PALWORLD_MEMORY:-8g}
+
+    env_file:
+      - .env
+
+    environment:
+      SERVER_PASSWORD: ${PALWORLD_PASSWORD:?Set PALWORLD_PASSWORD}
+      ADMIN_PASSWORD: ${PALWORLD_ADMIN_PASSWORD:?Set PALWORLD_ADMIN_PASSWORD}
+      PORT: "8211"
+      QUERY_PORT: ${PALWORLD_QUERY_PORT:-27015}
+      PUBLIC_PORT: ${PALWORLD_PORT:-8211}
+      REST_API_ENABLED: "True"
+      RCON_ENABLED: "False"
+      UPDATE_ON_BOOT: "false"
+      AUTO_UPDATE_ENABLED: "false"
+      MOD_ENABLED: "false"
+      LOG_LEVEL: INFO
+      ENABLE_PLAYER_LOGGING: "false"
+
+    ports:
+      - "${PALWORLD_PORT:-8211}:8211/udp"
+      - "${PALWORLD_QUERY_PORT:-27015}:${PALWORLD_QUERY_PORT:-27015}/udp"
+
+    volumes:
+      - palworld-server:/palworld
+
+    networks:
+      - palworld_network
+
+volumes:
+  palworld-server:
+    name: ${PALWORLD_SERVER_VOLUME:-palworld-server}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${PALWORLD_DATA_PATH:?Set PALWORLD_DATA_PATH}/server
+
+networks:
+  palworld_network:
+    driver: bridge
