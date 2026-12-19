@@ -9,7 +9,7 @@ import tempfile
 source = Path(__file__).resolve().parent
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
-    for name in ("app.yaml", "palworld.yaml", "overrides/public.yaml"):
+    for name in ("app.yaml", "palworld.yaml", "overrides/public.yaml", "overrides/trial.yaml"):
         (root / name).parent.mkdir(exist_ok=True)
         shutil.copy(source / name, root / name)
     (root / "config").mkdir()
@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert service == render("palworld.yaml", **credentials)
     assert service["build"]["target"] == "vanilla"
     assert float(service["cpus"]) == 3
-    assert int(service["mem_limit"]) == int(service["memswap_limit"]) == 12 * 2**30
+    assert int(service["mem_limit"]) == int(service["memswap_limit"]) == 8 * 2**30
     assert int(service["mem_reservation"]) == 4 * 2**30
     assert {(p["target"], p["protocol"]) for p in service["ports"]} == {(8211, "udp"), (27015, "udp")}
     env = service["environment"]
@@ -53,4 +53,16 @@ with tempfile.TemporaryDirectory() as folder:
     assert public["environment"]["SERVER_PASSWORD"] == ""
     assert public["environment"]["ADMIN_PASSWORD"] == "dummy-admin"
     assert public["ports"] == service["ports"]
+    for mode in ("loader", "admin"):
+        trial = render("app.yaml", "overrides/trial.yaml", **credentials,
+                       PALWORLD_MODE=mode,
+                       PALWORLD_TRIAL_VOLUME="palworld-check", PALWORLD_TRIAL_PATH=folder)
+        assert trial["build"]["args"]["VERSION"] == "v2.8.2-linux" and trial["build"]["target"] == mode
+        assert trial["restart"] == "no" and trial["ports"] == service["ports"]
+        assert trial["image"] == "bunyx-palworld-trial:local"
+        assert [(v["source"], v["target"]) for v in trial["volumes"]] == [("palworld-trial", "/palworld")]
+        assert trial["environment"]["MOD_UPDATE_ON_BOOT"] == "false"
+        assert trial["environment"]["LOG_FILTER_ENABLED"] == "false"
+        for key in ("cpus", "mem_limit", "memswap_limit", "mem_reservation"):
+            assert service[key] == trial[key]
     print("Palworld Compose checks passed")

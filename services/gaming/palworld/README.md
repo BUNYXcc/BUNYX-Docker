@@ -2,12 +2,14 @@
 
 Host four players on a native Linux x86-64 dedicated server. The default is **listed and password protected** so Xbox players can find it. No client downloads beyond the unmodified game are required. Start with vanilla. The optional Linux mod path is experimental.
 
+**Existing NetBird installation** — follow the [incident, trial and rollback runbook](troubleshooting/README.md) before changing modes. The founder verified vanilla 1.1.0.106683 and unmodified Xbox crossplay through the existing NetBird UDP Reverse Proxy. Linux UE4SS v1.0.2 repeatedly aborted before AdminCommands was enabled. Keep vanilla as the operational baseline.
+
 ## Founder deployment checklist
 
 - [ ] Confirm an SSD-backed private share, free space for the installation and a full backup, Docker Compose v2 with BuildKit, 32-bit Linux executable support for SteamCMD and outbound Steam access. Check the host can enforce CPU, memory and swap limits.
-- [ ] Set unique passwords and an innocuous server name, check UID/GID, validate the model and confirm both UDP ports are free. Leave router forwarding off until ready for a controlled test.
+- [ ] Set unique passwords and an innocuous server name, check UID/GID, validate the model and confirm both UDP ports are free. Retain the existing NetBird proxy and UDP bindings.
 - [ ] Start vanilla and confirm the Steam installation, world creation, save and restart. Check actual limits and watch memory through a busy session.
-- [ ] Forward only the game and query UDP ports. From outside the LAN verify Xbox discovery, wrong-password rejection, successful join, simultaneous Steam join and persistence after reconnect. Verify both admin TCP ports are unreachable.
+- [ ] Use the existing NetBird UDP ingress. From outside the LAN verify Xbox discovery, wrong-password rejection, successful join, simultaneous Steam join and persistence after reconnect. Verify both admin TCP ports are unreachable.
 - [ ] Restore an offline backup on isolated storage. Record the image ID, game build, settings and working client versions.
 - [ ] If needed, test loader then admin on a disposable copy. Confirm ordinary players cannot grant items, then check a single grant, catch and XP award as admin. Revert to vanilla on any regression.
 - [ ] Confirm the intended audience before opening admission. Leave the public override off for private play.
@@ -51,14 +53,14 @@ First boot downloads Steam app 2394010. Look for a successful start and `server/
 
 | Default | Route |
 | --- | --- |
-| 8211/UDP | Game traffic. Forward to the fixed Unraid LAN address. `PALWORLD_PORT` also sets PublicPort. |
+| 8211/UDP | Game traffic. Keep the existing NetBird upstream. `PALWORLD_PORT` also sets PublicPort. |
 | 27015/UDP | Community query per the image's [Compose example](https://github.com/thijsvanloef/palworld-server-docker/blob/2.8.2/compose.yaml). Keep the same port end to end for discovery. |
 | 8212/TCP | REST for the image's save, backup and shutdown routines. Unpublished on the dedicated bridge. |
 | 25575/TCP | RCON disabled and unpublished. |
 
 Restrict host and router firewalls including IPv6. Keep other containers off this bridge. Host processes can reach bridge addresses. Never forward admin ports, route them through a proxy or use host networking. No inbound Steam client port range is required by this setup.
 
-Leave `PUBLIC_IP` blank for automatic detection or specify the routable IPv4 if discovery advertises the wrong address. Compare router WAN and public addresses. Double NAT needs forwarding at both routers. A carrier address such as `100.64.0.0/10` may indicate CGNAT. Ask for a public IP or arrange a UDP-capable relay with matching advertised endpoints. Test externally because [hairpin NAT](https://docs.palworldgame.com/getting-started/deploy-community-server) affects local discovery.
+On the working NetBird route retain the current public endpoint and query settings. Do not add router forwards. For a separate direct-host installation only, leave `PUBLIC_IP` blank for automatic detection or specify the routable IPv4 if discovery advertises the wrong address. Compare router WAN and public addresses. Double NAT needs forwarding at both routers. A carrier address such as `100.64.0.0/10` may indicate CGNAT. Ask for a public IP or arrange a UDP-capable relay with matching advertised endpoints. Test externally because [hairpin NAT](https://docs.palworldgame.com/getting-started/deploy-community-server) affects local discovery.
 
 For **open admission** keep both secrets in `.env` and explicitly merge the public override. This clears the effective game password for everyone. To close admission, repeat the second command without `-f overrides/public.yaml` and test rejection.
 
@@ -90,11 +92,11 @@ Other penalties are `ItemAndEquipment` and `All` (also drops party Pals). For [e
 
 ## Capacity and recovery
 
-On the four-core Xeon E3-1225 v3 with about 29 GB RAM, the defaults allow three CPU equivalents (quota, no pinning), 12 GiB hard memory and a 4 GiB soft reservation. Matching memory and total memory-plus-swap caps leave no swap allowance where cgroups enforce them. Expected inspect values are `12884901888 4294967296 12884901888 3000000000`. Check `docker info` for controller warnings. The reservation neither preallocates RAM nor predicts usage.
+On the four-core Xeon E3-1225 v3 with about 29 GB RAM, the defaults allow three CPU equivalents (quota, no pinning), 8 GiB hard memory and a 4 GiB soft reservation. Matching memory and total memory-plus-swap caps leave no swap allowance where cgroups enforce them. Expected inspect values are `8589934592 4294967296 8589934592 3000000000`. Check `docker info` for controller warnings. The reservation neither preallocates RAM nor predicts usage.
 
-[Pocketpair recommends four or more cores and lists 16 GB memory](https://docs.palworldgame.com/getting-started/requirements), with 8 GB bootable at higher crash risk. Plan for multi-GiB use approaching the cap as terrain, bases, workers and concurrent players grow. These conservative host limits may cause lag or OOM even with four players. Measure actual peaks, including during backup. The host has roughly 17 GB left at the game cap before other workloads.
+[Pocketpair recommends four or more cores and lists 16 GB memory](https://docs.palworldgame.com/getting-started/requirements), with 8 GB bootable at higher crash risk. Plan for multi-GiB use approaching the cap as terrain, bases, workers and concurrent players grow. These conservative host limits may cause lag or OOM even with four players. Measure actual peaks, including during backup. The host has roughly 21 GB left at the game cap before other workloads.
 
-For a crash inspect `docker inspect -f '{{.State.OOMKilled}} {{.State.ExitCode}} {{.RestartCount}}' palworld` and Unraid kernel logs. Exit 137 alone does not prove OOM. `unless-stopped` can restart an exited container, but an unhealthy live container needs investigation. Stop a restart loop, preserve saves, reduce workers or players, or raise `PALWORLD_MEMORY` if the host has headroom. Recreate, verify limits and check the latest world. Restore if damaged.
+For a crash inspect `docker inspect -f '{{.State.OOMKilled}} {{.State.ExitCode}} {{.RestartCount}}' palworld` and Unraid kernel logs. Exit 137 alone does not prove OOM. `unless-stopped` can restart an exited container, but an unhealthy live container needs investigation. Stop a restart loop, preserve saves, reduce workers or players and keep the 8 GiB cap. Recreate, verify limits and check the latest world. Restore if damaged.
 
 See [maintenance and rollback](operations/README.md) and the [administrator command reference](admin/README.md).
 
@@ -102,4 +104,4 @@ See [maintenance and rollback](operations/README.md) and the [administrator comm
 
 Run `python3 validate.py` from this folder for offline model checks and `python3 tests/validate.py` from the repository root for the catalog matrix. Both use disposable values.
 
-In the cloud all three Linux images built. Isolated startup tests substituted a shell probe for the game to check the image entrypoint, UID, launch flags, compiled INI, preload selection and mod files. A fixture with mocked Docker commands exercised the offline archive and update ordering. These tests did not run Unreal. The host rejected the 32-bit SteamCMD binary and DepotDownloader could not connect to Steam. Actual gameplay, crossplay, command effects, resource enforcement, live backup and recovery remain founder checks. See the [native loader caveat](operations/README.md#native-linux-mod-trial) before enabling it.
+The cloud tests built the revised Linux loader and admin images, checked relocations and exercised the image entrypoint with a stand-in launcher. The native self-read preflight failed in this cloud environment. No Unreal or Xbox session ran here. See the [evidence and remaining checks](troubleshooting/README.md).

@@ -33,7 +33,7 @@ bash maintenance.sh update /mnt/user/private-backups/palworld
 
 This runs a disposable setup-only container with boot updates enabled and no published ports. Check Steam logs and manifest build ID explicitly. A failed update lookup can leave the old version in place. For an image or mod update, take the offline backup before changing pins, review the new source, hashes and launch line, and rebuild. Do not let an external auto-updater replace this container.
 
-Start vanilla first with access restricted and test a save/rejoin before reopening. Use the same command after each mode change.
+Keep `PALWORLD_MODE=vanilla` in the live environment. Start vanilla with access restricted and test a save/rejoin before reopening.
 
 ```bash
 docker compose -f app.yaml up -d --build --force-recreate palworld
@@ -59,26 +59,8 @@ stage=$(mktemp -d "$base/restore-XXXXXXXX") &&
 
 ## Native Linux mod trial
 
-`PALWORLD_MODE` selects a BuildKit stage. Rebuild on every change. Use a separate world copy and never run two instances against one volume.
-
-| Mode | Behavior |
-| --- | --- |
-| `vanilla` | Default native [Linux image](https://github.com/thijsvanloef/palworld-server-docker/tree/2.8.2). No loader download or injected code. |
-| `loader` | Adds the [UE4SS Linux v1.0.2 release](https://github.com/BlackBookOfficial/ue4ss-linux-palworld/releases/tag/v1.0.2-palworld-linux) with shared helpers only. |
-| `admin` | Adds [dkoz AdminCommands](https://github.com/dkoz/AdminCommands/tree/22ffb3916caa696f5246079bffdd4316b4ec5661) to the loader. Requires UE4SS. |
-
-BuildKit verifies both archive SHA-256 values. The build modifies the image launcher only at the final game invocation under the steam user. The loader resolves its settings and Mods folder beside its shared library. The game's own Workshop mechanism stays off (`-NoMods`). No Wine, client patches, Windows DLLs or startup downloads of mods are used. The mod has the game's filesystem and network access. Restrict who can change the build. Config changes inside the container disappear on recreation. The mod's UID bans are linked to `/palworld/admin-bans.json`.
-
-[Pocketpair documents Windows-only official server modding](https://docs.palworldgame.com/settings-and-operation/mod). This third-party preload is outside that support. The loader author reports a successful login and `!help` and `!announce` on their setup. That does not establish compatibility with this game build, Xbox chat or every command.
-
-Check the log after each update. Look for successful hooks and AdminCommands registration in admin mode. Inspect the game directory too if the log location changes.
-
-```bash
-docker compose -f app.yaml exec -T palworld sh -c 'tail -100 ue4ss/UE4SS.log'
-```
-
-Stop on load errors, `REFUSED`, limited mode, login hangs or unexpected permissions. The release resolves its required shared libraries but `ldd -r` reports an unresolved lazy `ps_scan` symbol. The [Linux initializer](https://github.com/BlackBookOfficial/ue4ss-linux-palworld/blob/v1.0.2-palworld-linux/deps/first/Unreal/src/UnrealInitializer.cpp) skips the Windows scanner when all overrides resolve. Eager binding or a changed hook path could fail. Require an actual game test after every update. Revert to `loader` to isolate the Lua mod or `vanilla` to remove both, rebuild and recreate. Check bans before allowing joins. Disabling hooks cannot undo changes to the world. Use a full pre-change restore for those.
+Use the [isolated trial and rollback procedure](../troubleshooting/README.md). The normal service uses the Linux image. Keep the verified offline archive, private environment file and original container available until sign-off. Changes made on trial copies do not transfer back.
 
 ## Future Pterodactyl migration
 
-The [native Palworld egg](https://github.com/pterodactyl/game-eggs/blob/main/palworld/egg-palworld.json) uses a SteamCMD Debian image, a settings parser and an RCON console loop. Evaluate it on a separate Wings allocation. Audit the parser, startup updates, crossplay and ranch keys, and replace or isolate that RCON dependency before use. Allocate only game and query UDP publicly. Translate the quota to 300% CPU, 12288 MiB memory and zero swap, and check whether Wings can preserve the soft reservation. Test the panel backup schedule and pre-update stop separately. Import a stopped copy of `Pal/Saved` under the egg's install root, adjust ownership, and test the full founder checklist. A custom egg/image would need its own verified native loader integration. Keep the Compose installation stopped during cutover and retain it for rollback. No Panel or Wings dependency is installed here.
+The [native Palworld egg](https://github.com/pterodactyl/game-eggs/blob/main/palworld/egg-palworld.json) uses a SteamCMD Debian image, a settings parser and an RCON console loop. Evaluate it on a separate Wings allocation. Audit the parser, startup updates, crossplay and ranch keys, and replace or isolate that RCON dependency before use. Allocate only game and query UDP publicly. Translate the quota to 300% CPU, 8192 MiB memory and zero swap, and check whether Wings can preserve the soft reservation. Test the panel backup schedule and pre-update stop separately. Import a stopped copy of `Pal/Saved` under the egg's install root, adjust ownership, and test the full founder checklist. A custom egg/image would need its own verified native loader integration. Keep the Compose installation stopped during cutover and retain it for rollback. No Panel or Wings dependency is installed here.

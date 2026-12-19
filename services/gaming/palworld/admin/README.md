@@ -24,6 +24,8 @@ Docker can restart a server after an in-game shutdown. Use Compose stop for main
 
 ## AdminCommands mode only
 
+Test only after the [native loader checks](../troubleshooting/README.md) succeed. AdminCommands was absent from the reported crash. Its command effects on 1.1.0.106683 and Xbox input remain unverified.
+
 The pinned [handler](https://github.com/dkoz/AdminCommands/blob/22ffb3916caa696f5246079bffdd4316b4ec5661/AdminCommands/Scripts/libs/handler.lua) and [guide](https://github.com/dkoz/AdminCommands/blob/22ffb3916caa696f5246079bffdd4316b4ec5661/GUIDES.md) use `!` chat commands. They may be visible to others. The mod checks the controller admin flag or its own UID list. This build removes the sample bypass UID and disables chat and command logging in the mod. Never pass credentials with `!`. Only `!help`, `!time` and `!unstuck` should work without admin privileges.
 
 Start with an empty inventory slot and room for a Pal. Run one line at a time on a test world. Replace Alex with a connected player's exact unambiguous name. Check the recipient before granting more.

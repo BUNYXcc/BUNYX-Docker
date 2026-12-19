@@ -1,0 +1,27 @@
+# Use only with trial.sh on a stopped copy. Reuse the existing UDP bindings.
+services:
+  palworld:
+    image: bunyx-palworld-trial:local
+    pull_policy: never
+    restart: "no"
+    environment:
+      LOG_FILTER_ENABLED: "false"
+      UE4SS_DEBUG: "1"
+      MOD_UPDATE_ON_BOOT: "false"
+      MOD_UPDATE_CRON_EXPRESSION: ""
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "2"
+    volumes:
+      - palworld-trial:/palworld
+
+volumes:
+  palworld-trial:
+    name: ${PALWORLD_TRIAL_VOLUME:?Use trial.sh}
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${PALWORLD_TRIAL_PATH:?Use trial.sh}

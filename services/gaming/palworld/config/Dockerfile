@@ -6,12 +6,19 @@ FROM thijsvanloef/palworld-server-docker:${VERSION} AS vanilla
 FROM vanilla AS loader
 ARG RELEASE_HOST=github.com
 ARG SOURCE_HOST=codeload.github.com
-ADD --checksum=sha256:9c472b62a633877acddf2dcaf61826583f0d50b2c4e11723c71da5a4ea81abd9 https://${RELEASE_HOST}/BlackBookOfficial/ue4ss-linux-palworld/releases/download/v1.0.2-palworld-linux/ue4ss-linux-palworld-v1.0.2-palworld-linux.tar.gz /tmp/loader.tar.gz
-RUN mkdir ue4ss \
-    && tar -xzf /tmp/loader.tar.gz -C ue4ss ./libUE4SS.so ./UE4SS-settings.ini ./MemberVariableLayout.ini ./Mods/shared \
+# Use the standalone GH1 binary and only the Qiiks settings/layout/helpers.
+# Do not extract old address overrides, signature scripts or bundled mods.
+ADD --checksum=sha256:a360b169bd501bf73d3a22502e4e44e9515ab233241aa83c84d0b701a2bb6c8e https://${RELEASE_HOST}/Qiiks/ue4ss-linux-palworld/releases/download/v1.0.4-palworld-linux/ue4ss-linux-palworld-v1.0.4-palworld-linux.tar.gz /tmp/settings.tar.gz
+ADD --checksum=sha256:db452e8bfa84572005a3dc7187f46a35c9a1ee7d15ab87f08cdc9790f0319f59 https://${RELEASE_HOST}/CptCappi/ue4ss-linux-palworld/releases/download/v1.0.4-gh1-exp.1/libUE4SS.so ./ue4ss/libUE4SS.so
+RUN chmod 0644 ue4ss/libUE4SS.so \
+    && tar -xzf /tmp/settings.tar.gz -C ue4ss ./UE4SS-settings.ini ./MemberVariableLayout.ini ./Mods/shared \
     && touch ue4ss/Mods/mods.txt \
-    && ldd ue4ss/libUE4SS.so > /tmp/dependencies 2>&1 \
-    && ! grep -E 'not found' /tmp/dependencies
+    && sed -i -e '/^\[General\]/a DebugLogLevel = 1' \
+        -e 's/^EnableHotReloadSystem = .*/EnableHotReloadSystem = 0/' \
+        -e 's/^SigScannerNumThreads = .*/SigScannerNumThreads = 3/' ue4ss/UE4SS-settings.ini \
+    && grep -qx 'GuiConsoleEnabled = 0' ue4ss/UE4SS-settings.ini \
+    && ldd -r ue4ss/libUE4SS.so > /tmp/dependencies 2>&1 \
+    && ! grep -E 'not found|undefined symbol' /tmp/dependencies
 
 # Scope preload to the final game invocation as steam. Fail the build
 # if upstream changes the launch line, leaving init and SteamCMD untouched.

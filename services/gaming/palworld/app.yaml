@@ -10,9 +10,9 @@ services:
     stop_grace_period: 2m
 
     cpus: "${PALWORLD_CPUS:-3}"
-    mem_limit: ${PALWORLD_MEMORY:-12g}
+    mem_limit: ${PALWORLD_MEMORY:-8g}
     mem_reservation: ${PALWORLD_RESERVATION:-4g}
-    memswap_limit: ${PALWORLD_MEMORY:-12g}
+    memswap_limit: ${PALWORLD_MEMORY:-8g}
 
     env_file:
       - .env
