@@ -23,6 +23,9 @@ end
 
 return function(handlers, policy, online, dispatch)
     if os.getenv("PALTOOLS_BRIDGE") ~= "/bridge" then return end
+    local credential = read("/run/secrets/paltools"):match("^([0-9a-f]+)\n?$")
+    -- A missing credential disables the mailbox alone. Chat stays independent.
+    if not credential or #credential ~= 64 then return end
     local enabled = {}
     for key in pairs(allowed) do
         if policy.allowed(policy.owner,key) then enabled[#enabled+1] = quote(key) end
@@ -55,7 +58,9 @@ return function(handlers, policy, online, dispatch)
         file:close()
         -- Consume before dispatch. No automatic replay after a crash.
         if not os.remove("/bridge/next.req") or not data or #data > 512 then return end
-        local id, ts, owner, target, key, tail = data:match("^(%x+)\t(%d+)\t(%x+)\t(%x+)\t([%a%.]+)(.*)$")
+        local supplied, request = data:match("^(%x+)\t(.+)$")
+        if supplied ~= credential then return end
+        local id, ts, owner, target, key, tail = request:match("^(%x+)\t(%d+)\t(%x+)\t(%x+)\t([%a%.]+)(.*)$")
         if not id or #id ~= 32 then return end
         local function result(status, text)
             publish("/bridge/result.json", '{"id":' .. quote(id) .. ',"status":' .. quote(status)

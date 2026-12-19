@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Private trial gateway. One owner, one local durable ledger, one request slot."""
 import json
+import ipaddress
 import os
 import re
 import secrets
@@ -81,12 +82,19 @@ def snapshot(path):
 
 
 class App:
-    def __init__(self, web, bridge, state, host, uid, owner, key):
-        if not (re.fullmatch("[a-z0-9.-]+(:[0-9]{1,5})?", host)
-                and re.fullmatch("[a-zA-Z0-9._-]{1,128}", uid) and player(owner)
-                and re.fullmatch("[0-9a-f]{64}", key)):
-            raise ValueError("Check private host, owner identities and gateway key")
+    def __init__(self, web, bridge, state, host, uid, owner, key, proxy, peers, mode):
+        self.peers = {str(ipaddress.IPv4Address(ip)) for ip in peers.split(",")}
+        net = ipaddress.IPv4Network("100.64.0.0/10")
+        proxy_ip = ipaddress.IPv4Address(proxy)
+        if not (re.fullmatch(r"[a-z0-9-]+(?:[.][a-z0-9-]+)+", host)
+                and ((mode == "trusted" and not uid)
+                     or (mode == "authentik" and re.fullmatch("[a-zA-Z0-9._-]{1,128}", uid)))
+                and proxy_ip.is_private and not proxy_ip.is_loopback and not proxy_ip.is_unspecified
+                and all(ipaddress.IPv4Address(ip) in net for ip in self.peers)
+                and player(owner) and re.fullmatch("[0-9a-f]{64}", key)):
+            raise ValueError("Invalid private proxy, owner or trial identity")
         self.host, self.uid, self.owner, self.key = host, uid, owner.upper(), key
+        self.proxy = proxy
         self.csrf = secrets.token_hex(32)
         self.web, self.bridge = web, bridge
         data = (web / "metadata.js").read_text(encoding="utf-8")
@@ -170,7 +178,7 @@ class App:
             self.db.execute("INSERT INTO actions VALUES(?,?,?,?,?,?,?)",
                             (rid, now, self.owner, command, target, json.dumps(args), "uncertain"))
         with tempfile.NamedTemporaryFile(dir=self.bridge, mode="w", encoding="ascii") as file:
-            file.write("\t".join([rid, str(now), self.owner, target, command, *args]))
+            file.write("\t".join([self.key, rid, str(now), self.owner, target, command, *args]))
             file.flush()
             os.fsync(file.fileno())
             os.link(file.name, slot)
@@ -208,8 +216,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def route(self):
         app = self.server.app
-        if not (self.exact("Host", app.host) and self.exact("X-PalTools-Key", app.key)
-                and self.exact("X-Authentik-Uid", app.uid)):
+        # Traefik's IPAllowList checks its TCP peer before forwarding.
+        # Reject direct connections, untrusted chains and duplicate headers.
+        peer = self.headers.get("X-Forwarded-For")
+        if not (self.client_address[0] == app.proxy and self.exact("Host", app.host)
+                and self.exact("X-Forwarded-Proto", "https") and peer in app.peers
+                and self.exact("X-Forwarded-For", peer)
+                and (not app.uid or self.exact("X-Authentik-Uid", app.uid))):
             return 403, {"error": "Owner authentication required."}
         if self.command == "GET":
             if self.path == "/api/status":
@@ -254,8 +267,10 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     os.umask(0o077)
     config = App(Path("/web"), Path("/bridge"), Path("/state"), os.environ["PALTOOLS_HOST"],
-                 os.environ["PALTOOLS_AUTHENTIK_UID"], os.environ["PALWORLD_PALLADIUM_ADMINS"],
-                 Path("/run/secrets/gateway").read_text().removesuffix("\n"))
+                 os.getenv("PALTOOLS_AUTHENTIK_UID", ""), os.environ["PALWORLD_PALLADIUM_ADMINS"],
+                 Path("/run/secrets/paltools").read_text().removesuffix("\n"),
+                 os.environ["PALTOOLS_PROXY_IP"], os.environ["PALTOOLS_OWNER_PEERS"],
+                 os.environ["PALTOOLS_AUTH_MODE"])
     # Deliberately serialized behind the private buffering gateway. One replica
     # owns the queue and SQLite connection. No host port or socket mount.
     with HTTPServer(("0.0.0.0", 8080), Handler) as server:

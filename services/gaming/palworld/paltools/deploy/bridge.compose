@@ -9,3 +9,9 @@ services:
         target: /bridge
         bind:
           create_host_path: false
+      - type: bind
+        source: ${PALTOOLS_BRIDGE_KEY:?Use trial.sh}
+        target: /run/secrets/paltools
+        read_only: true
+        bind:
+          create_host_path: false

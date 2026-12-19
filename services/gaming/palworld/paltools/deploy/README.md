@@ -1,83 +1,102 @@
-# Private PalTools dashboard trial
+# BUNYX-01 private dashboard on Debian
 
-**Keep working Palladium available.** Only the isolated PalTools game copy can opt in. Use [the ordinary trial](../README.md#production-baseline-and-trial-deployment) with `bash trial.sh paltools "$lab"` for chat alone. It has no dashboard mailbox. Neither the Xbox nor the public gameplay UDP routes need dashboard access.
+**Trusted mode needs only your approved NetBird devices in the browser.** The existing private Traefik handles HTTPS on 443. PalTools adds one container on its existing Docker bridge, with no host port, second proxy, certificate files or application login. Authentik is [optional](#optional-authentik). Chat and public NetBird UDP gameplay stay independent. Keep the working Palladium container for rollback and use a fresh isolated trial.
 
-## Before downtime
+## Check the existing site first
 
-Treat these as prerequisites to check against the existing installation. The scripts do not configure the host firewall, NetBird, DNS, identity provider or Traefik.
+Run from `services/gaming/palworld` as the Debian operator with local Docker access and permission to assign files to the game UID and GID. Use one consistent account for the private files and launch commands. Use Bash, Python 3.11+, iproute2, OpenSSL, the native NetBird CLI and Docker Compose 2.24.4+. Do not change live game bindings, Docker networks or unrelated services to run these instructions.
 
-1. Use a Linux host with a local Docker daemon, Compose 2.24.4 or later, Bash, GNU core utilities, OpenSSL and `ip`. The host itself must have a NetBird interface with its own IPv4 address in 100.64.0.0/10. An upstream UDP proxy or a peer isolated in another container's network namespace is insufficient.
-2. Require an existing [NetBird access policy](https://docs.netbird.io/how-to/manage-network-access) allowing only owner devices to this peer on TCP 8443. Check for broader grants including the default allow-all policy. Require host firewall enforcement on the Docker forwarding path that permits this listener only from the NetBird interface. Docker can bypass host input filtering. Source addresses must survive forwarding. Do not relax the gateway's source check to accept Docker or LAN addresses.
-3. Use private DNS only, e.g. `paltools.bunnet.cc` pointing at that peer. No public DNS record, NetBird reverse proxy, port forward or public login path. Verify the Authentik sign-in and callback destinations also stay private. This repository's Traefik template publishes 80 and 443 without a host address. It cannot establish private-only access. Both new containers disable Traefik discovery. The dedicated nginx gateway publishes one TLS listener on the validated NetBird address.
-4. Require an existing Authentik [single-application forward auth provider](https://docs.goauthentik.io/add-secure-apps/providers/proxy/forward_auth/) assigned to a private outpost with external URL `https://paltools.bunnet.cc:8443` or your chosen private name and port 8443. Restrict application access to the owner. Record the exact immutable `X-Authentik-Uid` from that account, separate from the game PlayerUId. The gateway needs a private IPv4 HTTPS endpoint serving the [nginx outpost paths](https://docs.goauthentik.io/add-secure-apps/providers/proxy/server_nginx/) with the dashboard Host header, its TLS server name and a trusted CA bundle. A virtual host accepting only the Authentik Host header will fail. Do not disable certificate checks.
-5. Keep the working game `.env` private. Use exactly one 32-hex `PALWORLD_PALLADIUM_ADMINS` ID and numeric nonzero `PUID` and `PGID`. The trial storage must support POSIX ownership, hard links, atomic renames and SQLite locks. Never use an exported guest share. The host operator and anyone with Docker control remain trusted.
+1. In NetBird, verify a group containing only the owner's devices can reach the BUNYX-01 peer over **TCP 443**. Require an enabled dedicated accept rule. Remove no routes in this procedure. If an overlapping policy such as the default All-to-All grants other peers this access, leave the dashboard off. The [NetBird policy model](https://docs.netbird.io/how-to/manage-network-access) combines grants.
+2. Use a private DNS name, for example `paltools.bunnet.cc`, pointing only to BUNYX-01's NetBird address. No public DNS, Internet proxy, public NetBird reverse proxy or port forwarding for this hostname. The existing Traefik must already have a matching trusted certificate, Docker provider and private user-defined bridge. This module does not create or edit Traefik, DNS, ACLs, TLS or firewall rules.
+3. Verify the Debian Docker forwarding firewall admits this address and port only on the NetBird interface, preserving the peer source IP. Docker may bypass ordinary host input rules. The helper supports the repository's environment-configured Traefik entrypoint on container TCP 443 published only on the local NetBird IPv4 address at host port 443. A wildcard binding, shared NAT proxy, mesh exit node or remote Traefik instance does not meet this deployment contract. The repository's generic wildcard template alone is insufficient. Keep forwarded headers and PROXY protocol from untrusted sources disabled.
+4. A trusted device has full owner access. Protect it and revoke lost devices promptly. Record each exact NetBird IPv4 address from the management console after verifying device ownership. Do not use a network range, exit peer, router or shared browser. Restrict Docker access and do not reuse a Traefik container address for another workload.
+5. To fail closed on missing policies, the **host preflight** reads peers, groups and policies from the [NetBird management API](https://docs.netbird.io/api). Supply a read-only token with visibility of the full account policy and peer inventory, on Debian only. The browser, dashboard and game never receive this token. No Authentik credential is involved. Without a successful check the helper will not start the dashboard.
 
-If any prerequisite is missing, continue with chat alone. The dashboard does not need a public route.
-
-## Prepare private files
-
-Run from `services/gaming/palworld/` on the host as the local Unraid operator. Set `TLS_CHAIN`, `TLS_KEY` and `OUTPOST_CA` to the existing certificate chain, matching private key and outpost CA bundle paths. The dashboard certificate must match the private name and be trusted by your phone. Preserve the new private directory path separately.
+Inspect the actual names and bindings locally. Substitute the real private Traefik container and interface if different. Do not post the output.
 
 ```bash
 set -euo pipefail
 umask 077
-private=$(mktemp -d /mnt/user/appdata/paltools-private-XXXXXXXX)
-printf '%s\n' "$private"
-cp paltools/deploy/dashboard.env.example "$private/dashboard.env"
-uid=$(sed -n 's/^PUID=//p' .env)
-gid=$(sed -n 's/^PGID=//p' .env)
-[[ $uid =~ ^[1-9][0-9]*$ && $gid =~ ^[1-9][0-9]*$ ]]
-install -o "$uid" -g "$gid" -m 400 "$TLS_CHAIN" "$private/fullchain.pem"
-install -o "$uid" -g "$gid" -m 400 "$TLS_KEY" "$private/privkey.pem"
-install -o "$uid" -g "$gid" -m 400 "$OUTPOST_CA" "$private/outpost-ca.pem"
-install -d -o "$uid" -g "$gid" -m 700 "$private/art" "$private/art/items" "$private/art/pals"
-vi "$private/dashboard.env"
+ip -o -4 addr show dev wt0
+netbird status
+docker port traefik 443/tcp
+docker inspect -f '{{range $n,$v := .NetworkSettings.Networks}}{{println $n $v.IPAddress}}{{end}}' traefik
+private="$HOME/.config/bunyx/paltools"
+install -d -m 700 "$private"
+mkdir -p "$private/art"
+cp -n paltools/deploy/dashboard.env.example "$private/dashboard.env"
+read -rsp 'NetBird policy reader token: ' nb_token
+printf '\n'
+printf '%s\n' "$nb_token" > "$private/netbird.token"
+unset nb_token
+chmod 600 "$private/netbird.token" "$private/dashboard.env"
 ```
 
-Set all seven values in that file using plain `KEY=value` lines without quotes. Use the interface and address from `ip -o -4 addr show`, the outpost's private IP, HTTPS port and certificate DNS name, your chosen dashboard DNS name without a port, and the owner Authentik UID. Keep secrets and private files outside the repository. The read-only artwork directory may stay empty. Only install [licensed local WebP files](../catalog/README.md) readable by the configured UID.
+Edit `"$private/dashboard.env"` using plain unquoted values. Set the actual private hostname, local NetBird address, interface, owner device addresses separated by commas, and existing private Docker network. Check the Traefik container and entrypoint names against the installed configuration. Use the trusted NetBird management **hostname** only, without scheme or path. For self-hosted management, use a host with a system-trusted HTTPS certificate. Keep the default `PALTOOLS_AUTH_MODE=trusted` and leave both optional Authentik lines blank. The art directory may stay empty or contain [licensed files](../catalog/README.md) readable by the trial UID.
 
-## Start and verify
+```bash
+bash paltools/deploy/dashboard.sh access "$private"
+```
 
-Follow the [production baseline and trial deployment](../README.md#production-baseline-and-trial-deployment) through the extraction and change to the copied module. Retain the same shell variables `lab`, `volume` and `private`. Run the following instead of the ordinary chat-only start.
+The launcher checks the connected NetBird agent, exact local interface IP, existing HTTPS mapping, private bridge, source device IPs and effective group grants. It rejects missing or broad rules, including reverse grants and port ranges covering 443. Checks run on demand and again during startup. It does not continuously poll the management plane. Stop the dashboard before changing device ownership, policy, proxy IP or networking, then repeat the checks. If the site cannot satisfy these checks, continue with chat alone.
+
+## Optional Authentik
+
+Only if a second identity check is wanted, use an existing **private** Traefik forward-auth middleware. Set all three values below, replacing the examples. The middleware must authenticate every request, enforce owner access and supply the verified `X-Authentik-Uid` response header. Its private login and callback routing must already exist. Traefik strips client-supplied UIDs before invoking it. A missing or wrong UID is denied by the API. There is no fallback to trusted mode when Authentik fails.
+
+```dotenv
+PALTOOLS_AUTH_MODE=authentik
+PALTOOLS_AUTHENTIK_MIDDLEWARE=private-owner@file
+PALTOOLS_AUTHENTIK_UID=replace-with-immutable-owner-uid
+```
+
+## Start after approval on the trial copy
+
+Follow the [baseline backup and copy steps](../README.md#production-baseline-and-trial-deployment) through `cd "$lab/module"`. Retain the printed absolute `lab` and `private` paths. Use the real nonroot Debian UID and GID in the copied configuration and exactly one owner PlayerUId. Use the following **instead of** the normal chat-only launch. The updated game trial and API must share the newly generated per-trial key. Do not reuse a trial created with commit 823441d.
 
 ```bash
 bash trial.sh paltools "$lab" dashboard
 docker port palworld-trial
 docker stats --no-stream palworld-trial
-```
-
-Check the existing private game and optional query UDP bindings, original bridge, Xbox join, owner chat commands and trial logs. Wait for a fresh heartbeat. Then start the independent dashboard project.
-
-```bash
 test -s "$lab/bridge/status.json"
+bash paltools/deploy/dashboard.sh check "$lab" "$private"
 bash paltools/deploy/dashboard.sh up "$lab" "$private"
 docker ps --filter label=com.docker.compose.project=bunyx-paltools-trial --format '{{.Names}} {{.Ports}}'
-docker stats --no-stream $(docker ps -q --filter label=com.docker.compose.project=bunyx-paltools-trial)
 ```
 
-Confirm both services remain running. The only host mapping must be the single NetBird IPv4 address on TCP 8443. API port 8080 stays internal. Combined dashboard limits are 240 MiB and half a CPU. The game retains its own 8 GiB ceiling, 4 GiB reservation and three CPU equivalents.
+Wait for the game to initialize before the heartbeat check. Confirm the existing UDP bindings, Xbox connectivity and owner chat commands. Only the API should appear in the dashboard project. No port should map to the host. The API ceiling is 192 MiB and 0.35 CPU. The separate game container keeps its 8 GiB limit, 4 GiB reservation and three CPU equivalents.
 
-- From a public connection with NetBird off, a LAN-only device and an unauthorized NetBird peer, confirm no dashboard, API or login response. Test both private name and address. A DNS failure alone is insufficient. For example, use `curl --connect-timeout 4 --resolve "$name:8443:$peer" "https://$name:8443/api/status"` with the actual DNS name and peer IP. Any HTTP response from these sources fails acceptance.
-- From an authorized peer in a clean browser, require Authentik login. A second identity must receive denial. Confirm a forged `X-Authentik-Uid` without authentication cannot fetch the page or status. Confirm the configured owner can load both. A request lacking the expected Origin or CSRF token must fail. Never paste cookies or tokens into logs.
-- Run one low-impact grant on the disposable copy. Verify its effect in-game and check the ledger. Repeating a request ID must have no second effect. A new intentional grant must work. Check save, reconnect, Xbox play and stability with the dashboard stopped as well as running. Resolve uncertain requests against inventory before repeating.
+## Verify access before using any grants
 
-## Boundary and rollback
+From each test device use the real name and NetBird IP. The explicit address tests routing independently of private DNS. Do not disable TLS verification.
 
-nginx discards browser-supplied headers and forwards an explicit subset. Only Authentik supplies the UID. A generated per-trial key authenticates the gateway to the API. The owner check also covers static content. The game and API share only a fresh mode-700 mailbox. Access to that directory grants the ability to submit requests. Protect it as a credential. No raw Palladium bridge, saves, Docker socket, game credentials, RCON or REST listener is exposed. Keep the SQLite ledger in `$lab/state` across dashboard restarts for duplicate protection. The owner ID, gateway key, rendered nginx configuration, ledger and trial diagnostics are private. Re-run the wrapper to rotate the key and refresh the page after restart.
+```bash
+read -rp 'Private dashboard DNS name: ' name
+read -rp 'BUNYX-01 NetBird IPv4: ' peer
+for path in / /api/status; do
+  curl --noproxy '*' --connect-timeout 4 --resolve "$name:443:$peer" \
+    -sS -o /dev/null -w '%{http_code}\n' "https://$name$path" || true
+done
+```
 
-To stop the optional dashboard alone, wait for pending commands to settle and run the first command below. Chat remains available. A previously submitted request can still complete. To restore the original Palladium container, preserve private diagnostics and run the remaining commands as well.
+| Device | Expected outcome |
+| --- | --- |
+| Authorized owner peer | Both return 200 in trusted mode. Check the certificate and confirm no login. |
+| Another NetBird peer | NetBird should drop the connection. Any HTTP response calls for checking the peer policy, even a 403. |
+| Ordinary LAN client without NetBird | No route to the service. Also test the hostname against the server LAN IP. |
+| Public connection without NetBird | No dashboard, API or login. Verify no public DNS or proxy route and test the private hostname against any existing public ingress address. |
+| Owner device in Authentik mode | Require login. Wrong user must fail. Test a forged UID without a session. |
+
+Stop on unexpected exposure. Also confirm direct TCP 8080 is unavailable from every client, a request without valid Origin and CSRF is denied, and one submitted ID cannot execute twice. Verify two deliberate grants with separate IDs. Check the private audit ledger, Xbox reconnect, saves and resource use.
+
+## Stop and roll back
 
 ```bash
 bash paltools/deploy/dashboard.sh down "$lab" "$private"
-docker stop -t 120 palworld-trial
-docker rm palworld-trial
-docker start palworld
-test "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/palworld"}}{{.Name}}{{end}}{{end}}' palworld)" = "$volume"
-docker port palworld
 ```
 
-If the trial never started, skip its stop and removal. Verify original world identity, Xbox join, `!help` and absence of a TCP 8443 mapping for this project. Never import trial saves, pending requests or ledger state into another world. Keep trial files private through review.
+This works without NetBird or Authentik and leaves the external bridge and Traefik intact. Chat continues. A request already in flight may still finish. Use [the original container rollback](../README.md#rollback-to-the-working-deployment) to end the game trial. Never transfer the trial mailbox, keys, ledger or saves into production. Keep `$lab` and `$private` private. Revoking the management reader disables future preflights.
 
-## Offline evidence
+## Evidence
 
-Run `python3 paltools/deploy/check.py` from the module for simulated address rejection, header configuration and real Compose rendering. Compose 2.24.4 and 2.40.3 passed. The digest-pinned nginx image passed syntax checks with disposable TLS material and no external networking. Loopback received a denial under the original source rule. A test-only loopback rule with synthetic outpost and backend responses exercised login redirection and replacement of forged identity and gateway headers. These checks did not exercise a live account, phone, NetBird policy, private TLS infrastructure, game or Xbox session.
+Both Compose versions and the offline API, policy and Lua checks exercise owner access and refusal cases. A real Traefik v3.6.2 loopback fixture with synthetic source addresses served the dashboard and status to the owner and returned 403 for an unlisted NetBird source, LAN and public sources despite a forged forwarding header. Owner POST without CSRF was rejected. No live BUNYX-01, NetBird, Authentik or public perimeter verification occurred. The device checks above are required before sign-off.

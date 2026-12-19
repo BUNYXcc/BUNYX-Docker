@@ -115,6 +115,8 @@ if [[ $mode == paltools ]]; then
       exit 1
     }
     export PALTOOLS_MAILBOX="$root/bridge"
+    export PALTOOLS_BRIDGE_KEY="$root/bridge.key"
+    [[ ! -e $PALTOOLS_BRIDGE_KEY && ! -L $PALTOOLS_BRIDGE_KEY ]] || exit 1
   else
     options+=(-e PALTOOLS_BRIDGE=)
   fi
@@ -132,5 +134,8 @@ docker run --rm -i --network none --user steam --entrypoint python3 bunyx-palwor
 if [[ ${3:-} == dashboard ]]; then
   mkdir -m 700 "$root/bridge"
   chown "$uid:$gid" "$root/bridge"
+  openssl rand -hex 32 > "$PALTOOLS_BRIDGE_KEY"
+  chmod 400 "$PALTOOLS_BRIDGE_KEY"
+  chown "$uid:$gid" "$PALTOOLS_BRIDGE_KEY"
 fi
 "${compose[@]}" run -d --no-deps "${options[@]}" --name palworld-trial palworld

@@ -11,7 +11,8 @@ import unittest
 from server import App, Handler, valid
 
 OWNER, OTHER, RID = "A" * 32, "B" * 32, "c" * 32
-HOST, UID, KEY = "tools.example.com:8443", "owner", "a" * 64
+HOST, UID, KEY = "tools.example.com", "owner", "a" * 64
+PROXY, PEER = "172.22.0.3", "100.77.8.7"
 ORDER = {"id": RID, "command": "give", "target": OTHER, "args": ["Wood", "1000"]}
 
 
@@ -31,9 +32,9 @@ class Wire:
 
 
 class Api(unittest.TestCase):
-    def start(self):
+    def start(self, mode="trusted", uid="", peers=PEER):
         self.app = App(Path(__file__).resolve().parent.parent / "web", self.root, self.root,
-                       HOST, UID, OWNER, KEY)
+                       HOST, uid, OWNER, KEY, PROXY, peers, mode)
         self.addCleanup(self.app.db.close)
 
     def setUp(self):
@@ -50,10 +51,10 @@ class Api(unittest.TestCase):
                   "players": [{"id": OTHER, "name": "Trial"}, {"id": OWNER, "name": "Owner"}]}
         (self.root / "status.json").write_text(json.dumps(sample | changes))
 
-    def send(self, path="/api/actions", body=ORDER, code=403, headers=None, more=""):
+    def send(self, path="/api/actions", body=ORDER, code=403, headers=None, more="", remote=PROXY):
         payload = b"" if body is None else (body if isinstance(body, bytes) else json.dumps(body).encode())
         method = "GET" if body is None else "POST"
-        fields = {"Host": HOST, "X-PalTools-Key": KEY, "X-Authentik-Uid": UID,
+        fields = {"Host": HOST, "X-Forwarded-Proto": "https", "X-Forwarded-For": PEER,
                   "Origin": "https://" + HOST, "X-PalTools-CSRF": self.app.csrf,
                   "Content-Type": "application/json", "Content-Length": len(payload)} | (headers or {})
         raw = f"{method} {path} HTTP/1.1\r\n"
@@ -61,7 +62,7 @@ class Api(unittest.TestCase):
         wire = Wire(raw.encode() + payload)
         log = io.StringIO()
         with contextlib.redirect_stderr(log):
-            Handler(wire, ("127.0.0.1", 1), SimpleNamespace(app=self.app))
+            Handler(wire, (remote, 1), SimpleNamespace(app=self.app))
         header, _, response = wire.reply.partition(b"\r\n\r\n")
         self.assertEqual(int(header.split()[1]), code, bytes(response[:120]))
         for secret in [KEY, self.app.csrf]:
@@ -70,11 +71,21 @@ class Api(unittest.TestCase):
         return json.loads(response) if b"application/json" in header else response
 
     def test_auth(self):
-        for bad in [{"Host": "wrong"}, {"X-Authentik-Uid": "guest"}, {"X-PalTools-Key": ""}]:
+        for mode, uid, peers in [("", "", PEER), ("authentik", "", PEER), ("trusted", UID, PEER),
+                                 ("trusted", "", ""), ("trusted", "", "100.64.0.0/10"), ("trusted", "", "192.168.1.5")]:
+            with self.assertRaises(ValueError):
+                self.start(mode, uid, peers)
+        for ip in ("100.77.8.8", "192.168.1.100", "203.0.113.10", "172.22.0.2"):
+            for path in ("/", "/api/status"):
+                self.send(path, None, remote=ip)
+                self.send(path, None, headers={"X-Forwarded-For": ip, "X-Authentik-Uid": UID})
+            self.send(remote=ip)
+            self.send(headers={"X-Forwarded-For": ip})
+        for bad in [{"Host": "wrong"}, {"X-Forwarded-Proto": "http"}, {"X-Forwarded-For": PEER + ", " + PEER}]:
             self.send("/", None, headers=bad)
             self.send("/api/status", None, headers=bad)
             self.send(headers=bad)
-        self.send(more="X-Authentik-Uid: owner\r\n")
+        self.send(more="X-Forwarded-For: 100.77.8.7\r\n")
         self.send(headers={"Origin": "null"})
         self.send(headers={"X-PalTools-CSRF": "wrong"})
         self.send(headers={"Content-Type": "text/plain"}, code=415)
@@ -83,6 +94,15 @@ class Api(unittest.TestCase):
         self.assertIn(b"PalTools", self.send("/", None, 200))
         self.send("/../api/server.py", None, 404)
         self.send("/art/items/../Wood.webp", None, 404)
+
+    def test_optional_authentik(self):
+        self.app.db.close()
+        self.start("authentik", UID)
+        self.send("/", None)
+        self.send("/api/status", None, headers={"X-Authentik-Uid": "guest"})
+        self.send(headers={"X-Authentik-Uid": UID}, more="X-Authentik-Uid: owner\r\n")
+        self.send("/api/status", None, 200, {"X-Authentik-Uid": UID})
+        self.send(headers={"X-Authentik-Uid": UID}, code=202)
 
     def test_offline(self):
         for changes in [{"timestamp": int(time.time()) - 31}, {"build": "new"}, {"ownerId": OTHER}]:
@@ -96,8 +116,8 @@ class Api(unittest.TestCase):
     def test_duplicate(self):
         self.send(code=202)
         slot = self.root / "next.req"
-        rid, stamp, owner, target, command, item, n = slot.read_text().split("\t")
-        self.assertTrue(stamp.isdigit())
+        key, rid, stamp, owner, target, command, item, n = slot.read_text().split("\t")
+        self.assertTrue(stamp.isdigit() and key == KEY)
         self.assertEqual([rid, owner, target, command, item, n], [RID, OWNER, OTHER, "give", "Wood", "1000"])
         another = ORDER | {"id": "d" * 32}
         self.send(body=another, code=503)

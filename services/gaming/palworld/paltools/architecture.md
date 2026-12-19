@@ -1,6 +1,6 @@
 # Architecture and extraction plan
 
-The game works without a dashboard. In-game authorization comes from the original player-ID setting. Dashboard identity comes from Authentik and maps to that same ID. Only the optional isolated trial shares a mailbox. There are no new game hooks, sockets, client files or publicly routed admin services.
+The game works without a dashboard. In-game authorization comes from the original player-ID setting. Private Traefik restricts access to owner NetBird peers mapped to that same ID. Authentik is optional. Only the optional isolated trial shares a mailbox. There are no new game hooks, sockets, client files or publicly routed admin services.
 
 ## Components
 
@@ -19,7 +19,7 @@ The game works without a dashboard. In-game authorization comes from the origina
 
 Palladium 4.27.6 already polls `.state/bridge-actions.jsonl` for tab-separated operations. The raw queue dispatches capabilities directly and is trusted as a local operator. Exposing it would grant more authority than the UI requires. The trial leaves that queue private. Its [build patch](../config/paltools/install.sh) uses the existing 500 ms dispatch tick, a separate single-request mailbox and the loaded module's framework API. It grants no raw nodes, uses only the PalTools module list and exempts only the owner from the mod-command throttle. The original Palladium target and XP source remain unchanged.
 
-The browser submits a structured action. The API authenticates the caller, validates the schema, checks a fresh owner/build/roster heartbeat and commits a unique request ID before atomic publication. Lua consumes the request before dispatch and checks its age, owner, online target, operation and arguments. It then follows the same command implementation as chat. No command string, dynamic function name or script is evaluated. Trust rests on the private directory permissions as well as the gateway. Protect the host and restrict Docker access.
+The browser submits a structured action. The API authenticates the caller, validates the schema, checks a fresh owner/build/roster heartbeat and commits a unique request ID before atomic publication. Lua consumes the request before dispatch and checks its private trial key, age, owner, online target, operation and arguments. It then follows the same command implementation as chat. No command string, dynamic function name or script is evaluated. Trust rests on the private directory permissions and the read-only credential mount. Protect the host and restrict Docker access.
 
 The heartbeat is evidence that the Lua poll ran. Versions identify the pinned trial and checked manifest. Uptime starts at module load. CPU derives from cgroup v2 usage deltas and memory from `memory.current`. Absent metrics are unknown. The last reply can be overwritten by another callback. Neither the poll nor a queued response proves the game accepted an operation. The API ledger prevents replay of a submitted ID across process restarts. A failure after recording may leave an uncertain operation. Reconcile the world before sending another. Kits consist of separate grants, without transactional rollback.
 

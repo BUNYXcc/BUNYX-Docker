@@ -17,8 +17,8 @@ Live archives contain `Pal/Saved` excluding nested backup directories. They shar
 For an offline snapshot create a private directory outside the game tree on a share with room for the entire installation. Adapt this example to your storage.
 
 ```bash
-mkdir -p -m 700 /mnt/user/private-backups/palworld
-bash maintenance.sh backup /mnt/user/private-backups/palworld
+mkdir -p -m 700 /var/backups/palworld
+bash maintenance.sh backup /var/backups/palworld
 ```
 
 The script looks up the existing container's actual named volume, checks for installation and saves, stops the service, archives the server tree except rolling archives and reads the save directory back from the tarball. Keep only archives reported verified. A failure can leave a partial file. Keep the service stopped until inspected. For a backup alone restart with `docker compose -f app.yaml start palworld`.
@@ -30,7 +30,7 @@ Automatic game updates are disabled. First boot or a missing Steam manifest or l
 For a game update run this **instead of** the backup-only command. It performs the same offline backup first and aborts before the updater on failure.
 
 ```bash
-bash maintenance.sh update /mnt/user/private-backups/palworld
+bash maintenance.sh update /var/backups/palworld
 ```
 
 This runs a disposable setup-only container with boot updates enabled and no published ports. Check Steam logs and manifest build ID explicitly. A failed update lookup can leave the old version in place. For an image or mod update, take the offline backup before changing pins, review the new source, hashes and launch line, and rebuild. Do not let an external auto-updater replace this container.
@@ -44,10 +44,10 @@ docker compose -f app.yaml up -d --build --force-recreate palworld
 ## Restore and rollback
 
 1. Stop Palworld. Preserve the failed tree and current secrets separately. Keep the same server stopped throughout restoration and ensure no other instance writes to the volume.
-2. Test `tar -tzf` on the trusted archive and extract to an empty staging directory. A full snapshot contains `PalServer.sh`, `steamapps/`, `Pal/Saved/` and any `admin-bans.json`. For the default path, with the verified absolute archive path assigned to `ARCHIVE`, use the following commands while stopped.
+2. Test `tar -tzf` on the trusted archive and extract to an empty staging directory. A full snapshot contains `PalServer.sh`, `steamapps/`, `Pal/Saved/` and any `admin-bans.json`. For the example Debian path (verify the actual volume device first), with the verified absolute archive path assigned to `ARCHIVE`, use the following commands while stopped.
 
 ```bash
-base=/mnt/user/appdata/palworld
+base=/srv/palworld
 stage=$(mktemp -d "$base/restore-XXXXXXXX") &&
   tar -xzf "$ARCHIVE" -C "$stage" &&
   test -f "$stage/PalServer.sh" &&

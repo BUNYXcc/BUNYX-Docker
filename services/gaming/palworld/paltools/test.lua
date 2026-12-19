@@ -21,10 +21,14 @@ local tick
 function LoopAsync(_, fn) tick = fn end
 -- Exercise the actual polling code against a private fixture.
 local open, remove, rename = io.open, os.remove, os.rename
-local function localfile(path) return (path:gsub("^/bridge/",os.getenv("PAL_ROOT") .. "/")) end
+local credential = ("a"):rep(64)
+local function localfile(path)
+    if path == "/run/secrets/paltools" then return os.getenv("PAL_ROOT") .. "/bridge.key" end
+    return (path:gsub("^/bridge/",os.getenv("PAL_ROOT") .. "/")) end
 io.open = function(path,mode) return open(localfile(path),mode) end
 os.remove = function(path) return remove(localfile(path)) end
 os.rename = function(a,b) return rename(localfile(a),localfile(b)) end
+assert(io.open("/run/secrets/paltools","w")):write(credential, "\n"):close()
 function ExecuteInGameThread(callback) callback() end
 dofile(mods .. "/Palladium/Scripts/main.lua")
 assert(#framework.order == 1 and framework.mods.PalTools.ok)
@@ -139,7 +143,7 @@ print("Mock recipe eligibility and recipient checks passed")
 local function send(owner, command, expected)
     local n = #requests
     local f = assert(io.open("/bridge/next.req","w"))
-    f:write(("1"):rep(32), "\t",clock,"\t",owner,"\t",recipient,"\t",command)
+    f:write(credential, "\t", ("1"):rep(32), "\t",clock,"\t",owner,"\t",recipient,"\t",command)
     f:close()
     tick()
     assert(#requests == n + expected)
@@ -149,6 +153,10 @@ local function send(owner, command, expected)
     f:close()
     assert(result:find(expected == 1 and "reply" or "refused"))
 end
+local before = #requests
+assert(io.open("/bridge/next.req","w")):write(("f"):rep(64), "\t", ("2"):rep(32), "\t",clock,"\t",admin,"\t",recipient,"\tgive\tWood\t5"):close()
+tick()
+assert(#requests == before and not io.open("/bridge/next.req"))
 send(admin, "give\tWood\t5", 1)
 send(recipient, "give\tWood\t5", 0)
 send(admin, "give\tWood\t0", 0)

@@ -1,4 +1,4 @@
-# Palworld on Unraid
+# Palworld on Debian and Unraid
 
 Host four players on a native Linux x86-64 dedicated server. The default is **listed and password protected** so Xbox players can find it. No client downloads beyond the unmodified game are required. Start with vanilla. The optional Linux mod path is experimental.
 
@@ -16,13 +16,13 @@ Host four players on a native Linux x86-64 dedicated server. The default is **li
 
 ## Prepare the module
 
-Run these commands from `services/gaming/palworld/` on the Docker host. The Unraid examples assume a private appdata share and the usual nobody/users IDs (99/100). Verify them locally. Only give the service its own directory. The image changes ownership recursively.
+Run these commands from `services/gaming/palworld/` on the Docker host. On BUNYX-01 use the actual Debian data directory and existing service account IDs. The example path is for new installations only. Follow the [private dashboard runbook](paltools/deploy/README.md) for the existing installation. Only give the service its own directory. The image changes ownership recursively.
 
 ```bash
 umask 077
 cp -n .env.example .env
 chmod 600 .env
-mkdir -p /mnt/user/appdata/palworld/server
+mkdir -p /srv/palworld/server
 ```
 
 Edit `.env`. Generate two different high-entropy hexadecimal values in a password manager. Set `PALWORLD_PASSWORD` for players and `PALWORLD_ADMIN_PASSWORD` for trusted admins. Use plain alphanumerics without quotes, commas, spaces or newlines. Never source this file as shell code. Keep it, generated INIs, archives and Docker access private. Docker operators can inspect environment values. Avoid debug logs and never post rendered Compose output.
@@ -96,7 +96,7 @@ On the four-core Xeon E3-1225 v3 with about 29 GB RAM, the defaults allow three 
 
 [Pocketpair recommends four or more cores and lists 16 GB memory](https://docs.palworldgame.com/getting-started/requirements), with 8 GB bootable at higher crash risk. Plan for multi-GiB use approaching the cap as terrain, bases, workers and concurrent players grow. These conservative host limits may cause lag or OOM even with four players. Measure actual peaks, including during backup. The host has roughly 21 GB left at the game cap before other workloads.
 
-For a crash inspect `docker inspect -f '{{.State.OOMKilled}} {{.State.ExitCode}} {{.RestartCount}}' palworld` and Unraid kernel logs. Exit 137 alone does not prove OOM. `unless-stopped` can restart an exited container, but an unhealthy live container needs investigation. Stop a restart loop, preserve saves, reduce workers or players and keep the 8 GiB cap. Recreate, verify limits and check the latest world. Restore if damaged.
+For a crash inspect `docker inspect -f '{{.State.OOMKilled}} {{.State.ExitCode}} {{.RestartCount}}' palworld` and Debian kernel logs with `journalctl -k`. Exit 137 alone does not prove OOM. `unless-stopped` can restart an exited container, but an unhealthy live container needs investigation. Stop a restart loop, preserve saves, reduce workers or players and keep the 8 GiB cap. Recreate, verify limits and check the latest world. Restore if damaged.
 
 See [maintenance and rollback](operations/README.md) and the [administrator command reference](admin/README.md).
 

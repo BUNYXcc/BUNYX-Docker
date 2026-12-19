@@ -240,7 +240,7 @@ function preferences() {
         el('label',{class:'row'},check,'Use local WebP artwork'),
         text('Icons are original placeholders. Supply licensed images under art/items or art/pals, named by exact ID.'),
         text('Catalog reference only. Item data build 24575825 · target 27199143. Other source builds unconfirmed.'),
-        text('Favorites, kits and presets stay in this browser. Live actions require private NetBird access and the Authentik owner session.'),
+        text('Favorites, kits and presets stay in this browser. Live actions require an authorized NetBird owner device. Authentik is optional.'),
         text('AGPLv3 · Request source in game with !help source.'),
         button('Refresh connection',async()=>{await sync();render();modal.close();},'refresh')));
 }
