@@ -8,56 +8,67 @@ Linux Palworld 1.1.0.106683, Steam build 27199143, GH1, Palladium 4.27.6. Docker
 
 The entire 25-byte log was `1797658276 module.loaded` plus newline. The old module wrote only on load and caught Lua errors. It had no entry or success markers. This cannot establish whether dispatch, storage inspection, the RPC or verification ran. Lua protected calls cannot catch a native memory fault. The registers are from the faulting instruction, not necessarily the argument registers at function entry.
 
-### Read-only evidence first
+### Offline investigation only · restored fallback
 
-No systemd core was found. All six Unreal reports predate the test (latest 2026-12-18 20:27:06 MST). Their CallStack fields are empty. Exclude their historical PCallStack frames. Do this before any restart or build. Use Bash on Debian with the actual stopped container name. Keep private artifacts outside Git. Compare the timestamp and PID with the crash, never assume the newest report matches.
+The owner restored the working Palladium server and preserved the stopped experimental container. Leave both untouched. **No live reproduction, restart, trial, new capture or deployment is authorized.** The launch and recovery notes below describe the older layout. Their names and state checks do not describe the restored deployment. Do not run them now.
+
+No matching core or crash stack is available. All six Unreal reports predate this run (latest 2026-12-18 20:27:06 MST). Their CallStack fields are empty. Exclude all six historical PCallStack traces.
+
+#### Confirmed instruction
+
+The owner identified a stripped x86-64 Linux EXEC, build ID `bbde46103d81d5b3`. The executable LOAD covers `[0x445e000, 0xbe70330)`. For this fixed mapping, RIP maps to file offset `0x425d000 + (0x7ab9aec - 0x445e000) = 0x78b8aec`. Independent decoding of the supplied bytes gave the following sequence in AT&T syntax.
+
+```asm
+7ab9aec  mov  (%r15),%rax
+7ab9aef  mov  %r15,%rdi
+7ab9af2  mov  %r12,%rsi
+7ab9af5  mov  %rbp,%rcx
+7ab9af8  call *0x10(%rax)
+7ab9afb  mov  %rbx,%rdi
+7ab9afe  call 0xbe6d6d0
+```
+
+The first instruction faulted while reading eight bytes. The aligned fault address implies `r15 = 0x1675a3600` for this access. The failed load left the previous RAX value (0x37) in the signal context. Neither the following indirect call nor the subsequent free@plt ran on this path. The nearest exported LZ4 label does not identify the containing function.
+
+Under the System V AMD64 ABI the following instructions would pass R15 as first argument, R12 as second, leave RDX at 5 and pass RBP as fourth. This resembles dispatch through a table at the start of a receiver. The observed RDI and RSI would both be overwritten. There is no proof of the receiver type, how it became unreadable, or which Lua operation led here. Do not infer a stale UObject, FName corruption, an allocator fault or RPC entry from this alone.
+
+#### Candidate to check against earlier instructions
+
+One possible explanation is a fault while formatting or reporting another event. GH1's [output device model](https://github.com/CptCappi/ue4ss-linux-palworld/blob/9b25d9f68c5c927d5ca6cd5dec951fa006a31b3f/deps/first/Unreal/include/Unreal/FOutputDevice.hpp#L31-L40) has a virtual destructor followed by Serialize. A typical Linux C++ layout with two destructor entries places the next virtual at +0x10. [Verbosity 5](https://github.com/CptCappi/ue4ss-linux-palworld/blob/9b25d9f68c5c927d5ca6cd5dec951fa006a31b3f/deps/first/Unreal/include/Unreal/LogVerbosity.hpp) corresponds to Log. The [formatting helper](https://github.com/CptCappi/ue4ss-linux-palworld/blob/9b25d9f68c5c927d5ca6cd5dec951fa006a31b3f/deps/first/Unreal/include/Unreal/Core/Misc/VarargsHelper.hpp) tries 512 characters on the stack, grows on the heap if needed, serializes and frees the optional buffer. The 0x4f8 stack cleanup and free are consistent with that pattern. A small offline GCC model also generated a +0x10 indirect call for this layout. Many unrelated classes share it. GH1's model does not establish the shipping game's layout.
+
+Look for a formatting loop, buffer length check, terminator store, and allocation retry before the fault. If the prior code instead loads R15 from an unrelated structure or uses a different buffer path, reconsider this hypothesis. Even an identified logging routine would leave the original caller unresolved.
+
+#### Reconstruct the preceding block without executing the game
+
+Use only an existing offline copy. This Bash sequence verifies the exact binary and extracts the unwind range containing RIP. Keep the disassembly private. It writes no files and never starts the executable.
 
 ```bash
 set -euo pipefail
-umask 077
-failed=palworld-trial
-test "$(docker inspect -f '{{.State.Status}}' "$failed")" = exited
-evidence=$(mktemp -d)
-echo "$evidence"
-docker inspect -f '{{.Id}} {{.Image}} {{.State.FinishedAt}} {{.State.ExitCode}} {{.State.OOMKilled}}' "$failed"
-wd=$(docker inspect -f '{{.Config.WorkingDir}}' "$failed")
-test -n "$wd"
-docker cp "$failed:$wd/palladium-private/logs" "$evidence/logs"
-docker logs --timestamps "$failed" > "$evidence/container.log" 2>&1
-vol=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/palworld"}}{{.Name}}{{end}}{{end}}' "$failed")
-server=$(realpath -e "$(docker volume inspect -f '{{.Options.device}}' "$vol")")
-find "$server/Pal/Saved" -type f \( -iname '*crash*xml' -o -iname '*.dmp' -o -iname '*.log' \) -printf '%TY-%Tm-%Td %TH:%TM %p\n'
-find "$server/Pal/Binaries/Linux" -maxdepth 1 -type f -name 'PalServer*' -exec sha256sum {} +
-```
-
-Skip the following XML step unless a new, matching report is found. Copy the matching report directory privately. Extract only the stack fields for local review. Do not share raw XML, logs, dumps, credentials, command lines, environment, names or IDs.
-
-```bash
-read -r -p 'Matching Unreal crash XML path: ' xml
-cp -a "$(dirname "$xml")" "$evidence/crash"
-python3 - "$xml" <<'PY'
-import sys, xml.etree.ElementTree as ET
-for node in ET.parse(sys.argv[1]).iter():
-    if node.tag.split('}')[-1].casefold() in ('callstack','pcallstack','portablecallstack'):
-        print(node.tag, node.text or '')
-PY
-read -r -p 'Exact failed executable path: ' exe
+read -r -p 'Offline executable path: ' exe
 echo "1edd65d584300e0b57005d2191e875d7cb6d9e6db387b37093b0d6556c3b94e0  $exe" | sha256sum -c -
 readelf -n "$exe" | grep -i 'Build ID: bbde46103d81d5b3'
-readelf -h "$exe" | grep Type
-readelf -lW "$exe" | grep LOAD
+test "$(od -An -tx1 -j $((0x78b8aec)) -N3 "$exe" | tr -d '[:space:]')" = 498b07
+bounds=$(LC_ALL=C readelf -wf "$exe" | python3 -c '
+import re, sys
+pc = 0x7ab9aec
+ranges = set()
+for line in sys.stdin:
+    m = re.search(r"\bFDE\b.*\bpc=([0-9a-fA-F]+)\.\.([0-9a-fA-F]+)", line)
+    if m:
+        start, end = (int(v, 16) for v in m.groups())
+        if start <= pc < end:
+            ranges.add((start, end))
+if len(ranges) != 1:
+    sys.exit("No unique covering FDE. Stop and check unwind data or matching symbols.")
+start, end = ranges.pop()
+print(hex(start), hex(end))
+')
+read -r start end <<< "$bounds"
+printf 'Covering FDE [%s, %s)\n' "$start" "$end"
+objdump -dC --start-address="$start" --stop-address="$end" "$exe"
 ```
 
-Match the faulting thread and module to the reported runtime address range. Use the matching ELF virtual address, not a file offset. For a fixed EXEC with RIP inside an executable LOAD and zero load bias use the following. For DYN, compute the load bias from the crash mapping and the aligned LOAD virtual address at the corresponding file offset. Subtract that bias from runtime RIP. If the crash report gives an offset, reconcile its module base first. Stop if mappings are unknown or the fault belongs to a different binary.
-
-```bash
-pc=0x7ab9aec  # only after confirming zero bias, otherwise use the adjusted PC
-addr2line -f -C -i -e "$exe" "$pc"
-objdump -dC --start-address="$pc" --stop-address=$((pc+64)) "$exe"
-readelf -wf "$exe" | grep -i ' FDE .*pc=' > "$evidence/functions.txt"
-```
-
-On stripped x86-64, use a covering .eh_frame FDE range if present and disassemble from its start to recover preceding instructions on real instruction boundaries. Match the effective memory operand to the fault address using available registers. A function range alone cannot name a UFunction. Seek matching build-ID debug symbols and caller frames. No matching ELF or live trace was available in cloud validation.
+Trace each predecessor reaching 0x7ab9aec back to its last write to R15, including R15D, conditional moves and stack reloads. If R15 was copied from entry RDI, follow the first argument back to candidate callers. If it was loaded from memory, identify the base and field offset. Check which instructions supply R12, RBP and EDX. The unwind range can cover only a fragment. Avoid decoding backwards from an arbitrary byte offset on x86. Static callers alone cannot establish the executed path. The cloud workspace has the supplied instruction bytes only.
 
 ## Native path under investigation
 
@@ -83,7 +94,7 @@ With PalGift off, use a fresh ordinary Xbox session for the allowlisted owner, a
 
 No native administrator requirement has been established. Never change AdminPassword, loosen permissions or auto-authenticate to make this test pass.
 
-## Optional isolated diagnostics only
+## Historical trial procedure · suspended
 
 First exhaust the stopped evidence. Do not restart the failed image. Only after separate approval, choose a **single** stage on a disposable, backed-up isolated world. No stage is safe for production. Even reads can fault and flushing every slot can stall a tick. Use one tester, one request, no concurrent inventory activity. Keep the preserved fallback, original world and historical evidence untouched.
 
@@ -96,7 +107,7 @@ First exhaust the stopped evidence. Do not restart the failed image. Only after 
 | fname | Also resolve the request method and construct FName, without calling the RPC |
 | request | Hazardous. Original one-shot request and delayed ownership verification. Do not enable while investigating earlier stages. Requires explicit separate approval and a disposable save. |
 
-In the new trial only, copy the private logs with the evidence commands above using its container name (omit the exited check for a live diagnostic). The logs survive process exit until container removal. Each PalGift operation flushes to the container file before and after. No fsync guarantee against power loss. Check command.enter, queue and game callback markers, read.KEY versus call.KEY, slot context, FName, delay, verification and reply. A missing after marker narrows the synchronous interval. A completed marker cannot rule out a later asynchronous fault. If only module.loaded appears, correlate bridge.ready, player.chat and framework dispatch before blaming the RPC. Stop on a crash, uncertain delivery or unexpected authorization. No automatic stage escalation.
+Any future diagnostic trial needs an updated container inventory and a separate approved plan to preserve its private logs. The logs survive process exit until container removal. Each PalGift operation flushes to the container file before and after. No fsync guarantee against power loss. Check command.enter, queue and game callback markers, read.KEY versus call.KEY, slot context, FName, delay, verification and reply. A missing after marker narrows the synchronous interval. A completed marker cannot rule out a later asynchronous fault. If only module.loaded appears, correlate bridge.ready, player.chat and framework dispatch before blaming the RPC. Stop on a crash, uncertain delivery or unexpected authorization. No automatic stage escalation.
 
 ## Prepare without downtime
 
